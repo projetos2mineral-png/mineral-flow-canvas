@@ -31,6 +31,7 @@ describe("exportação do planejamento semanal", () => {
       "Nome do projeto",
       "Cliente",
       "Classificação",
+      "Status",
       "Observação",
     ]);
   });
@@ -63,9 +64,24 @@ describe("exportação do planejamento semanal", () => {
       },
     ];
     const rows = buildWeeklyExportRows(buckets);
-    expect(rows[1][5]).toBe("Linha 1\nLinha 2");
-    expect(rows[2][5]).toBe("");
-    expect(rows[3][5]).toBe("");
+    expect(rows[1][6]).toBe("Linha 1\nLinha 2");
+    expect(rows[2][6]).toBe("");
+    expect(rows[3][6]).toBe("");
+  });
+
+  it("exporta o status dos cards com rótulo legível", () => {
+    const buckets: WeeklyExportBucket[] = [
+      {
+        label: "Semana 1",
+        cards: [
+          { ...project("Em andamento"), status: "em andamento" },
+          { ...project("Concluído"), card: { status: "concluído" } },
+          { ...project("Sem status") },
+        ],
+      },
+    ];
+    const rows = buildWeeklyExportRows(buckets);
+    expect(rows.slice(1).map((r) => r[5])).toEqual(["Em Andamento", "Concluído", ""]);
   });
 
   it("inclui a classificação atual do card do projeto", () => {
@@ -92,6 +108,7 @@ describe("exportação do planejamento semanal", () => {
           {
             key: "demand:com-classificacao",
             classification: "TEC, CAM",
+            status: "em correção",
             demand: { id: "1", name: "Com classificação", desired_date: "2026-11-12" },
           },
           {
@@ -113,6 +130,7 @@ describe("exportação do planejamento semanal", () => {
     ];
     const rows = buildWeeklyExportRows(buckets);
     expect(rows.slice(1).map((r) => r[4])).toEqual(["TEC, CAM", "GEO, REV", ""]);
+    expect(rows.slice(1).map((r) => r[5])).toEqual(["Em Correção", "", ""]);
   });
 
   it("acrescenta demandas avulsas depois dos projetos da mesma semana", () => {
@@ -124,7 +142,7 @@ describe("exportação do planejamento semanal", () => {
       ["Semana 1", "Projeto"],
       ["Semana 1", "Avulsa"],
     ]);
-    expect(rows[2][5]).toBe("Avulsa\nlinha 2");
+    expect(rows[2][6]).toBe("Avulsa\nlinha 2");
   });
 
   it("não duplica registros repetidos entre semanas", () => {

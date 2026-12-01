@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { ProjectPerson, RunrunitProject } from "@/lib/projects";
+import { STATUS_LABEL, type CardStatus } from "@/lib/dashboard";
 
 const formatDate = (value: string | null): string => {
   if (!value) return "";
@@ -64,6 +65,7 @@ export const LANE_EXPORT_HEADERS = [
   "Cliente",
   "Data de entrega desejada",
   "Classificação",
+  "Status",
   "Observação",
 ] as const;
 
@@ -76,6 +78,7 @@ export interface LaneExportCard {
     client_name: string | null;
     desired_delivery_date: string | null;
   };
+  status?: string | null;
   is_tec?: boolean | null;
   is_geo?: boolean | null;
   is_rev?: boolean | null;
@@ -83,6 +86,7 @@ export interface LaneExportCard {
   internal_note?: string | null;
   /** Cards do Kanban guardam as etiquetas no registro aninhado. */
   card?: {
+    status?: string | null;
     is_tec?: boolean | null;
     is_geo?: boolean | null;
     is_rev?: boolean | null;
@@ -96,6 +100,8 @@ export interface LaneExportDemand {
   /** Chave estável do card (demanda + responsável), usada contra duplicidades. */
   key?: string | null;
   assigneeName?: string | null;
+  /** Status individual do responsável no Kanban. */
+  status?: string | null;
   demand: {
     id?: string | null;
     name: string | null;
@@ -109,6 +115,13 @@ export interface LaneExportDemand {
 function noteValue(value: string | null | undefined): string {
   if (typeof value !== "string" || !value.trim()) return "";
   return value;
+}
+
+/** Rótulo legível do status; vazio quando ausente, valor original se desconhecido. */
+export function statusLabel(value: string | null | undefined): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const key = value.trim().toLowerCase();
+  return STATUS_LABEL[key as CardStatus] ?? value.trim();
 }
 
 function projectCardKey(c: LaneExportCard): string | null {
@@ -176,6 +189,7 @@ export function buildLaneExportRows(
     c.project.client_name ?? "",
     formatDate(c.project.desired_delivery_date),
     laneCardClassification(c),
+    statusLabel(c.status ?? c.card?.status),
     noteValue(c.internal_note ?? c.card?.internal_note),
   ]);
 
@@ -184,6 +198,7 @@ export function buildLaneExportRows(
     d.demand.client_name ?? "",
     formatDate(d.demand.desired_date),
     "Demanda avulsa",
+    statusLabel(d.status),
     noteValue(d.demand.description),
   ]);
 
@@ -214,7 +229,14 @@ export function exportLaneCardsToExcel(
   demands: readonly LaneExportDemand[] = [],
 ): void {
   const sheet = XLSX.utils.aoa_to_sheet(buildLaneExportRows(cards, demands));
-  sheet["!cols"] = [{ wch: 50 }, { wch: 30 }, { wch: 24 }, { wch: 16 }, { wch: 60 }];
+  sheet["!cols"] = [
+    { wch: 50 },
+    { wch: 30 },
+    { wch: 24 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 60 },
+  ];
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "Fila");
   XLSX.writeFile(book, laneExportFileName(title));

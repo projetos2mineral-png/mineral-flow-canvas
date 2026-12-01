@@ -22,9 +22,10 @@ describe("exportação da fila", () => {
       "Cliente",
       "Data de entrega desejada",
       "Classificação",
+      "Status",
       "Observação",
     ]);
-    expect(rows[1]).toEqual(["PRAD", "Lagoa", "09/11/2026", "TEC", ""]);
+    expect(rows[1]).toEqual(["PRAD", "Lagoa", "09/11/2026", "TEC", "", ""]);
   });
   it("classificação TEC / GEO, GEO e vazia", () => {
     const rows = buildLaneExportRows([
@@ -63,14 +64,23 @@ describe("exportação da fila", () => {
       { project: { ...project, project_name: "Sem nota" } },
       { project: { ...project, project_name: "Nota em branco" }, internal_note: "   \n  " },
     ]);
-    expect(rows[1][4]).toBe("Linha 1\nLinha 2");
-    expect(rows[2][4]).toBe("");
-    expect(rows[3][4]).toBe("");
+    expect(rows[1][5]).toBe("Linha 1\nLinha 2");
+    expect(rows[2][5]).toBe("");
+    expect(rows[3][5]).toBe("");
   });
 
   it("lê a observação guardada no card aninhado", () => {
     const rows = buildLaneExportRows([{ project, card: { internal_note: "Nota do card" } }]);
-    expect(rows[1][4]).toBe("Nota do card");
+    expect(rows[1][5]).toBe("Nota do card");
+  });
+
+  it("exporta o status do card com rótulo legível", () => {
+    const rows = buildLaneExportRows([
+      { project, status: "em andamento" },
+      { project, card: { status: "concluído" } },
+      { project: { ...project, project_name: "Sem status" } },
+    ]);
+    expect(rows.slice(1).map((r) => r[4])).toEqual(["Em Andamento", "Concluído", ""]);
   });
 
   it("acrescenta as demandas avulsas em seção separada", () => {
@@ -82,8 +92,15 @@ describe("exportação da fila", () => {
       "Serra",
       "12/11/2026",
       "Demanda avulsa",
+      "",
       "Primeira linha\nSegunda linha",
     ]);
+  });
+
+  it("exporta o status individual das demandas avulsas", () => {
+    const rows = buildLaneExportRows([], [{ ...demand, status: "em revisão" }]);
+    const demandRow = rows.find((r) => r[0] === "Relatório avulso");
+    expect(demandRow?.[4]).toBe("Em Revisão");
   });
 
   it("não cria seção de demandas quando não há demandas", () => {

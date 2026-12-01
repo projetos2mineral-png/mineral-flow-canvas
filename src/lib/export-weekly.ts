@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { classificationLabel, type ClassificationFlags } from "./export-projects";
+import { classificationLabel, statusLabel, type ClassificationFlags } from "./export-projects";
 
 /**
  * Exportação do Planejamento Semanal.
@@ -15,12 +15,14 @@ export const WEEKLY_EXPORT_HEADERS = [
   "Nome do projeto",
   "Cliente",
   "Classificação",
+  "Status",
   "Observação",
 ] as const;
 
 export interface WeeklyExportCard extends ClassificationFlags {
   key?: string | null;
   runrunit_project_id?: number | null;
+  status?: string | null;
   project: {
     project_name: string | null;
     client_name: string | null;
@@ -29,6 +31,7 @@ export interface WeeklyExportCard extends ClassificationFlags {
   internal_note?: string | null;
   card?:
     | (ClassificationFlags & {
+        status?: string | null;
         internal_note?: string | null;
       })
     | null;
@@ -37,6 +40,8 @@ export interface WeeklyExportCard extends ClassificationFlags {
 export interface WeeklyExportDemand extends ClassificationFlags {
   key?: string | null;
   assigneeName?: string | null;
+  /** Status individual do responsável no Kanban. */
+  status?: string | null;
   /** Classificação já formatada, quando a origem disponibilizar uma. */
   classification?: string | null;
   demand: {
@@ -128,6 +133,7 @@ export function buildWeeklyExportRows(buckets: readonly WeeklyExportBucket[]): s
         card.project.project_name ?? "",
         card.project.client_name ?? "",
         cardClassification(card),
+        statusLabel(card.status ?? card.card?.status),
         noteValue(card.internal_note ?? card.card?.internal_note),
       ]);
     }
@@ -142,6 +148,7 @@ export function buildWeeklyExportRows(buckets: readonly WeeklyExportBucket[]): s
         demand.demand.name ?? "",
         demand.demand.client_name ?? "",
         demandClassification(demand),
+        statusLabel(demand.status),
         noteValue(demand.demand.description),
       ]);
     }
@@ -171,7 +178,15 @@ export function exportWeeklyPlanToExcel(
 ): number {
   const rows = buildWeeklyExportRows(buckets);
   const sheet = XLSX.utils.aoa_to_sheet(rows);
-  sheet["!cols"] = [{ wch: 32 }, { wch: 24 }, { wch: 50 }, { wch: 30 }, { wch: 18 }, { wch: 60 }];
+  sheet["!cols"] = [
+    { wch: 32 },
+    { wch: 24 },
+    { wch: 50 },
+    { wch: 30 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 60 },
+  ];
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "Planejamento semanal");
   XLSX.writeFile(book, weeklyExportFileName(assigneeName, monthTitle));

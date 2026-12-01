@@ -1,5 +1,5 @@
 import { monthlyLaneTitle } from "@/lib/dashboard";
-import type { DashboardUser } from "@/lib/dashboard";
+import type { CardStatus, DashboardUser } from "@/lib/dashboard";
 import {
   resolveAssigneeName,
   totalEstimatedHours,
@@ -41,6 +41,8 @@ export interface DemandBoardCard {
   is_campo: boolean;
   /** Título da fila mensal derivado de desired_date (ex.: "Setembro/2026"). */
   laneTitle: string;
+  /** Status individual deste responsável no Kanban. */
+  status?: CardStatus;
 }
 
 /** Somente demandas ativas e marcadas para exibição entram no Painel Geral. */
@@ -90,6 +92,7 @@ export function buildDemandBoardCards(
         is_campo: a.is_campo === true,
         people,
         laneTitle,
+        status: a.kanban_status ?? "a iniciar",
       });
     }
   }
