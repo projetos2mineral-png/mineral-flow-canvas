@@ -62,9 +62,15 @@ import {
   PLANNING_STATUS_CLASS,
   PLANNING_STATUS_DOT,
   normalizePlanningStatus,
+  STATUSES,
+  STATUS_LABEL,
+  STATUS_DOT_CLASS,
+  type CardStatus,
   type PlanningProject,
   type PlanningStatus,
 } from "@/lib/dashboard";
+import { WeekLanesView, type WeekLaneDay } from "@/components/planning/WeekLanesView";
+import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
 import { RequireLevel } from "@/components/RequireLevel";
 
 export const Route = createFileRoute("/_authenticated/planejamento")({
@@ -287,6 +293,23 @@ function PlanningPage() {
   const [openProject, setOpenProject] = useState<PlanningProject | null>(null);
   const [dayListDate, setDayListDate] = useState<string | null>(null);
 
+  // Ações que afetam o Kanban de todos os responsáveis + resumo dos cards por projeto.
+  const { actions: globalActions, summaries, applyStatusAllBoards } = useProjectGlobalActions();
+
+  const weekDays = useMemo<WeekLaneDay[]>(() => {
+    const start = startOfWeek(cursor);
+    const today = new Date();
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(start, i);
+      return {
+        iso: toISODate(d),
+        weekday: WEEKDAYS_SHORT[d.getDay()] ?? "",
+        dayOfMonth: d.getDate(),
+        isToday: sameDate(d, today),
+      };
+    });
+  }, [cursor]);
+
   const moveTo = async (project: PlanningProject, dateISO: string | null) => {
     try {
       await upsertPlanning({
@@ -412,7 +435,14 @@ function PlanningPage() {
         <div className="flex-1 min-h-0 flex">
           <div className="flex-1 min-h-0 overflow-auto">
             {view === "semana" && (
-              <WeekView cursor={cursor} byDate={byDate} onOpen={setOpenProject} onMove={moveTo} />
+              <WeekLanesView
+                days={weekDays}
+                byDate={byDate}
+                summaries={summaries}
+                actions={globalActions}
+                onOpen={setOpenProject}
+                onMove={moveTo}
+              />
             )}
             {view === "mes" && (
               <MonthView
@@ -450,6 +480,7 @@ function PlanningPage() {
         project={openProject}
         onClose={() => setOpenProject(null)}
         onSaved={() => qc.invalidateQueries({ queryKey: ["planning", "projects"] })}
+        onApplyKanbanStatus={applyStatusAllBoards}
       />
       <DayListDialog
         dateISO={dayListDate}
@@ -502,69 +533,6 @@ function DragShell({
         {activeProject ? <CompactCard project={activeProject} onClick={() => {}} dragging /> : null}
       </DragOverlay>
     </DndContext>
-  );
-}
-
-// ---------- Week view ----------
-function WeekView({
-  cursor,
-  byDate,
-  onOpen,
-  onMove,
-}: {
-  cursor: Date;
-  byDate: Map<string, PlanningProject[]>;
-  onOpen: (p: PlanningProject) => void;
-  onMove: (p: PlanningProject, dateISO: string | null) => void;
-}) {
-  const start = startOfWeek(cursor);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const allItems = useMemo(() => {
-    const arr: PlanningProject[] = [];
-    for (const d of days) {
-      const iso = toISODate(d);
-      arr.push(...(byDate.get(iso) ?? []));
-    }
-    return arr;
-  }, [byDate, cursor]);
-
-  return (
-    <DragShell
-      items={allItems}
-      onDropProject={(id, dateISO) => {
-        const proj = allItems.find((p) => p.runrunit_project_id === id);
-        if (proj) onMove(proj, dateISO);
-      }}
-    >
-      <div className="grid grid-cols-7 gap-2 p-4 min-h-full">
-        {days.map((d) => {
-          const iso = toISODate(d);
-          const items = byDate.get(iso) ?? [];
-          return (
-            <DayCell key={iso} dateISO={iso} className="min-h-[60vh]">
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <div className="text-[11px] uppercase text-muted-foreground">
-                    {WEEKDAYS_SHORT[d.getDay()]}
-                  </div>
-                  <div className={cn("text-lg font-semibold", sameDate(d, new Date()) && "text-primary")}>
-                    {d.getDate()}
-                  </div>
-                </div>
-                <Badge variant="outline" className="h-5">{items.length}</Badge>
-              </div>
-              <SortableContext items={items.map((p) => `p:${p.runrunit_project_id}`)} strategy={verticalListSortingStrategy}>
-                <div className="space-y-1.5">
-                  {items.map((p) => (
-                    <DraggableCard key={p.runrunit_project_id} project={p} onClick={() => onOpen(p)} />
-                  ))}
-                </div>
-              </SortableContext>
-            </DayCell>
-          );
-        })}
-      </div>
-    </DragShell>
   );
 }
 
@@ -894,11 +862,16 @@ function ProjectModal({
   project,
   onClose,
   onSaved,
+  onApplyKanbanStatus,
 }: {
   project: PlanningProject | null;
   onClose: () => void;
   onSaved: () => void;
+  onApplyKanbanStatus: (project: PlanningProject, status: CardStatus) => Promise<number>;
 }) {
+  // Replicação opcional do status para o Kanban de todos os responsáveis.
+  const [replicate, setReplicate] = useState(false);
+  const [kanbanStatus, setKanbanStatus] = useState<CardStatus>("em andamento");
   const [dateStr, setDateStr] = useState<string>("");
   const [status, setStatus] = useState<PlanningStatus>("em andamento");
   const [detail, setDetail] = useState<string>("");
@@ -909,6 +882,8 @@ function ProjectModal({
     setDateStr(project.planning_date ?? "");
     setStatus(normalizePlanningStatus(project.planning_status));
     setDetail(project.detail ?? "");
+    setReplicate(false);
+    setKanbanStatus(normalizePlanningStatus(project.planning_status));
   }, [project]);
 
   if (!project) return null;
@@ -923,7 +898,16 @@ function ProjectModal({
         planning_status: status,
         detail: detail || null,
       });
-      toast.success("Planejamento salvo");
+      if (replicate) {
+        const updated = await onApplyKanbanStatus(project, kanbanStatus);
+        toast.success(
+          updated > 0
+            ? `Planejamento salvo · ${STATUS_LABEL[kanbanStatus]} aplicado em ${updated} quadro(s)`
+            : "Planejamento salvo · nenhum card deste projeto no Kanban",
+        );
+      } else {
+        toast.success("Planejamento salvo");
+      }
       onSaved();
       onClose();
     } catch (e) {
@@ -985,7 +969,14 @@ function ProjectModal({
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Status</label>
-              <Select value={status} onValueChange={(v) => setStatus(v as PlanningStatus)}>
+              <Select
+                value={status}
+                onValueChange={(v) => {
+                  setStatus(v as PlanningStatus);
+                  // Os três status do planejamento existem também no Kanban.
+                  setKanbanStatus(v as PlanningStatus);
+                }}
+              >
                 <SelectTrigger className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
@@ -1001,6 +992,51 @@ function ProjectModal({
                 </SelectContent>
               </Select>
             </div>
+          </div>
+          <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="replicate-kanban-status"
+                checked={replicate}
+                onCheckedChange={(c) => setReplicate(c === true)}
+                className="mt-0.5"
+              />
+              <label htmlFor="replicate-kanban-status" className="text-xs leading-snug cursor-pointer select-none">
+                Replicar status para todos os responsáveis no Kanban
+              </label>
+            </div>
+            {replicate && (
+              <div>
+                <label htmlFor="kanban-status" className="text-xs font-medium text-muted-foreground">
+                  Status no Kanban (todos os quadros)
+                </label>
+                <Select value={kanbanStatus} onValueChange={(v) => setKanbanStatus(v as CardStatus)}>
+                  <SelectTrigger id="kanban-status" className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        <span className="inline-flex items-center gap-2">
+                          <span className={cn("h-2 w-2 rounded-full", STATUS_DOT_CLASS[s])} />
+                          {STATUS_LABEL[s]}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {kanbanStatus === "suspenso" && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Os cards suspensos saem da fila e vão para “Sem fila” em todos os quadros.
+                  </p>
+                )}
+                {kanbanStatus === "concluído" && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Os cards vão para a fila “Concluídos” nos quadros onde ela existir.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <div>
             <label className="text-xs font-medium text-muted-foreground">Detalhes</label>

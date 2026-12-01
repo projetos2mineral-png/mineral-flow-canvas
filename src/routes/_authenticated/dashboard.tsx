@@ -147,6 +147,7 @@ import {
 } from "@/lib/board-antecedence";
 import { fetchHiddenAssignees } from "@/lib/board-visibility";
 import { reallocateBoardCardsForAntecedence, targetLaneTitleFor } from "@/lib/projects";
+import { sendProjectToDeliveryAllBoards, setProjectStatusAllBoards } from "@/lib/project-global-actions";
 import { CardActionsContext, CardActionsMenu, type CardActions } from "@/components/dashboard/CardActionsMenu";
 import { aggregateWorkedHours, fetchDailyWorkedHours, secondsToHours } from "@/lib/worked-hours";
 import { monthTitleToRange } from "@/lib/worked-hours/period";
@@ -3195,19 +3196,8 @@ function AssigneeBoard({
     )
       return;
     try {
-      const { error } = await (supabase as any)
-        .from("dashboard_project_cards")
-        .update({
-          status: "suspenso",
-          lane_id: null,
-          // Topo da "Sem fila": evita que o card suspenso fique escondido no meio da lista.
-          position: -1,
-          manually_positioned: true,
-          updated_by: currentUserName,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("runrunit_project_id", it.runrunit_project_id);
-      if (error) throw new Error(error.message);
+      // Regra única (Kanban e Calendário): suspenso vai para o topo de "Sem fila".
+      await setProjectStatusAllBoards(it.runrunit_project_id, "suspenso", currentUserName);
       if (!it.card?.id) {
         await upsertCard({
           runrunit_project_id: it.runrunit_project_id,
@@ -3251,65 +3241,16 @@ function AssigneeBoard({
       toast.warning("Este projeto não tem data de entrega.");
       return;
     }
-    const pid = it.runrunit_project_id;
     try {
-      const { data: rows, error } = await (supabase as any)
-        .from("dashboard_project_cards")
-        .select("id,assignee_name,status,lane_id")
-        .eq("runrunit_project_id", pid);
-      if (error) throw new Error(error.message);
-      const cardsRows = (rows ?? []) as { id: string; assignee_name: string; status: string; lane_id: string | null }[];
-      if (cardsRows.length === 0) {
+      const r = await sendProjectToDeliveryAllBoards(it.runrunit_project_id, desired, currentUserName);
+      if (r.total === 0) {
         toast.warning("Nenhum card encontrado para este projeto.");
         return;
       }
-      let moved = 0;
-      const missing: string[] = [];
-      const failed: string[] = [];
-      for (const row of cardsRows) {
-        if (row.status === "concluido" || row.status === "concluído") continue;
-        let antecedence = 0;
-        try {
-          antecedence = await fetchBoardAntecedence(row.assignee_name);
-        } catch {
-          antecedence = 0;
-        }
-        const title = targetLaneTitleFor(desired, antecedence);
-        const { data: lanes, error: lErr } = await (supabase as any)
-          .from("dashboard_lanes")
-          .select("id,title")
-          .eq("assignee_name", row.assignee_name);
-        if (lErr) {
-          failed.push(row.assignee_name);
-          continue;
-        }
-        const lane = title
-          ? ((lanes ?? []) as { id: string; title: string }[]).find(
-              (l) => l.title.trim().toLowerCase() === title.toLowerCase(),
-            )
-          : undefined;
-        if (!lane) {
-          missing.push(`${row.assignee_name} (${title ?? "mês"})`);
-          continue;
-        }
-        const patch: Record<string, unknown> = {
-          lane_id: lane.id,
-          manually_positioned: false,
-          updated_by: currentUserName,
-          updated_at: new Date().toISOString(),
-        };
-        if (row.status === "suspenso") patch.status = "a iniciar";
-        const { error: uErr } = await (supabase as any)
-          .from("dashboard_project_cards")
-          .update(patch)
-          .eq("id", row.id);
-        if (uErr) failed.push(row.assignee_name);
-        else moved++;
-      }
-      if (moved > 0) toast.success(`${moved} card(s) enviados para a fila da data de entrega`);
-      if (missing.length) toast.warning(`Fila inexistente em: ${missing.join(", ")}`);
-      if (failed.length) toast.error(`Falha ao mover em: ${failed.join(", ")}`);
-      if (moved === 0 && !missing.length && !failed.length) toast.info("Nenhum card precisou ser movido.");
+      if (r.moved > 0) toast.success(`${r.moved} card(s) enviados para a fila da data de entrega`);
+      if (r.missing.length) toast.warning(`Fila inexistente em: ${r.missing.join(", ")}`);
+      if (r.failed.length) toast.error(`Falha ao mover em: ${r.failed.join(", ")}`);
+      if (r.moved === 0 && !r.missing.length && !r.failed.length) toast.info("Nenhum card precisou ser movido.");
     } catch (e) {
       toast.error("Falha ao enviar para a data de entrega: " + (e as Error).message);
     }
