@@ -204,8 +204,10 @@ export function DemandCardDialog({
     setSavingClassifications(true);
     try {
       await updateDemandAssigneeClassifications(assigneeRowId, classifications);
-      await Promise.all([invalidate(), qc.invalidateQueries({ queryKey: ["dashboard", "cards"] })]);
       toast.success("Classificações salvas.");
+      // Atualiza os caches em segundo plano, sem prender o botão.
+      void invalidate();
+      void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     } catch (e) {
       toast.error(`Não foi possível salvar as classificações: ${(e as Error).message}`);
     } finally {

@@ -3126,6 +3126,12 @@ function AssigneeBoard({
     const destKey = laneId ?? UNASSIGNED_LANE;
     const position = (grouped.get(destKey) ?? []).filter((c) => c.key !== it.key).length;
     const prevItems = items;
+    const prevCards = qc.getQueryData<ProjectCardRow[]>(["dashboard", "cards"]);
+
+    // Atualização otimista simultânea (estado local + cache). O cancelamento
+    // evita que um refetch em andamento traga a fila antiga e faça o card
+    // "voltar" para a origem antes de se restabelecer no destino.
+    await qc.cancelQueries({ queryKey: ["dashboard", "cards"] });
     setItems((prev) =>
       prev.map((i) =>
         i.key === it.key
@@ -3140,6 +3146,15 @@ function AssigneeBoard({
           : i,
       ),
     );
+    qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (old) =>
+      old?.map((c) =>
+        sameAssigneeName(c.assignee_name, assignee) &&
+        c.runrunit_project_id === it.runrunit_project_id
+          ? { ...c, lane_id: laneId, position, manually_positioned: true }
+          : c,
+      ),
+    );
+
     const r = await bulkUpdateCardPositions([
       {
         id: it.card?.id ?? null,
@@ -3153,12 +3168,14 @@ function AssigneeBoard({
     ]);
     if (r.failed > 0) {
       setItems(prevItems);
+      if (prevCards) qc.setQueryData(["dashboard", "cards"], prevCards);
       toast.error("O card não foi movido: " + (r.errors[0]?.message ?? "erro desconhecido"));
     } else {
       const title = laneId ? lanesSorted.find((l) => l.id === laneId)?.title : "Sem fila";
       toast.success(`Card enviado para "${title ?? "fila"}"`);
     }
-    await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
+    // Sincronização em segundo plano, sem bloquear a interação.
+    void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
   };
 
   const moveCardToDeliveryLane = async (it: DashboardCard) => {
@@ -3353,6 +3370,30 @@ function AssigneeBoard({
     it: DashboardCard,
     classifications: { is_tec: boolean; is_geo: boolean; is_rev: boolean; is_campo: boolean },
   ) => {
+    const prevItems = items;
+    const prevOpenCard = openCard;
+    const prevCards = qc.getQueryData<ProjectCardRow[]>(["dashboard", "cards"]);
+
+    // Otimista: reflete a escolha na hora, sem esperar rede nem recarregamento.
+    const optimisticCard = {
+      ...(it.card ?? { runrunit_project_id: it.runrunit_project_id, assignee_name: it.assignee_name }),
+      ...classifications,
+      updated_by: currentUserName,
+    } as ProjectCardRow;
+    const optimisticItem = { ...it, card: optimisticCard };
+    setItems((previous) =>
+      previous.map((item) => (item.key === it.key ? optimisticItem : item)),
+    );
+    setOpenCard((previous) => (previous?.key === it.key ? optimisticItem : previous));
+    qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (old) =>
+      old?.map((c) =>
+        sameAssigneeName(c.assignee_name, it.assignee_name) &&
+        c.runrunit_project_id === it.runrunit_project_id
+          ? { ...c, ...classifications, updated_by: currentUserName }
+          : c,
+      ),
+    );
+
     try {
       let savedCard: ProjectCardRow;
       if (it.card?.id) {
@@ -3375,9 +3416,14 @@ function AssigneeBoard({
         previous.map((item) => (item.key === it.key ? updatedCard : item)),
       );
       setOpenCard((previous) => (previous?.key === it.key ? updatedCard : previous));
-      await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
+      // Libera o botão e confirma assim que este card foi gravado; o refetch
+      // roda em segundo plano sem prender a interface.
       toast.success("Classificações salvas");
+      void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     } catch (e) {
+      setItems(prevItems);
+      setOpenCard(prevOpenCard);
+      if (prevCards) qc.setQueryData(["dashboard", "cards"], prevCards);
       toast.error("Falha ao salvar classificações: " + (e as Error).message);
       throw e;
     }
