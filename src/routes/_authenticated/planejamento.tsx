@@ -27,6 +27,8 @@ import {
   CalendarDays,
   FileText,
   Download,
+  PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
 import { exportCalendarCardsToExcel } from "@/lib/export-projects";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -71,6 +73,7 @@ import {
 } from "@/lib/dashboard";
 import { WeekLanesView, type WeekLaneDay } from "@/components/planning/WeekLanesView";
 import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
+import { ProjectLinkedInfo } from "@/components/planning/ProjectLinkedInfo";
 import { RequireLevel } from "@/components/RequireLevel";
 
 export const Route = createFileRoute("/_authenticated/planejamento")({
@@ -478,6 +481,9 @@ function PlanningPage() {
 
       <ProjectModal
         project={openProject}
+        boardAssignees={
+          openProject ? (summaries.get(openProject.runrunit_project_id)?.assignees ?? []) : []
+        }
         onClose={() => setOpenProject(null)}
         onSaved={() => qc.invalidateQueries({ queryKey: ["planning", "projects"] })}
         onApplyKanbanStatus={applyStatusAllBoards}
@@ -831,11 +837,59 @@ function UnscheduledPanel({
   onMove: (p: PlanningProject, dateISO: string | null) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: "d:none" });
+  // Recolhido por padrão para dar largura ao calendário.
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <aside
+        ref={setNodeRef}
+        className={cn(
+          "flex w-10 shrink-0 flex-col items-center border-l border-border bg-card/30 py-2 transition-colors",
+          isOver && "bg-primary/10",
+        )}
+      >
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          onClick={() => setOpen(true)}
+          aria-label="Expandir projetos sem data"
+          aria-expanded={false}
+          title="Expandir projetos sem data"
+        >
+          <PanelRightOpen className="h-4 w-4" />
+        </Button>
+        <span className="mt-2 text-xs font-semibold tabular-nums text-foreground">
+          {items.length}
+        </span>
+        <span className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
+          Sem data
+        </span>
+      </aside>
+    );
+  }
+
   return (
     <aside className="w-64 shrink-0 border-l border-border bg-card/30 flex flex-col">
-      <div className="px-3 py-2 border-b border-border">
-        <div className="text-xs font-semibold uppercase text-muted-foreground">Sem data</div>
-        <div className="text-[11px] text-muted-foreground">Arraste para um dia</div>
+      <div className="flex items-start justify-between gap-2 px-3 py-2 border-b border-border">
+        <div>
+          <div className="text-xs font-semibold uppercase text-muted-foreground">
+            Sem data · {items.length}
+          </div>
+          <div className="text-[11px] text-muted-foreground">Arraste para um dia</div>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          onClick={() => setOpen(false)}
+          aria-label="Recolher projetos sem data"
+          aria-expanded
+          title="Recolher projetos sem data"
+        >
+          <PanelRightClose className="h-4 w-4" />
+        </Button>
       </div>
       <div
         ref={setNodeRef}
@@ -860,11 +914,13 @@ function UnscheduledPanel({
 // ---------- Project modal ----------
 function ProjectModal({
   project,
+  boardAssignees,
   onClose,
   onSaved,
   onApplyKanbanStatus,
 }: {
   project: PlanningProject | null;
+  boardAssignees: readonly string[];
   onClose: () => void;
   onSaved: () => void;
   onApplyKanbanStatus: (project: PlanningProject, status: CardStatus) => Promise<number>;
@@ -938,7 +994,7 @@ function ProjectModal({
 
   return (
     <Dialog open={!!project} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="leading-snug">{project.project_name}</DialogTitle>
           <DialogDescription>
@@ -959,6 +1015,10 @@ function ProjectModal({
                   ).toLocaleDateString("pt-BR", { timeZone: "UTC" })
                 : "—"
             }
+          />
+          <ProjectLinkedInfo
+            projectId={project.runrunit_project_id}
+            boardAssignees={boardAssignees}
           />
           <div className="grid grid-cols-2 gap-3">
             <div>

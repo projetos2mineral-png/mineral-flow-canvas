@@ -12,7 +12,6 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { planningEffectiveDate, type PlanningProject } from "@/lib/dashboard";
-import { formatHoursCompact } from "@/lib/kanban-capacity";
 import type { ProjectCardSummary } from "@/lib/project-global-actions";
 import { cn } from "@/lib/utils";
 import { CalendarLargeCard } from "./CalendarLargeCard";
@@ -80,10 +79,6 @@ function DayLane({
   onOpen: (project: PlanningProject) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `d:${day.iso}` });
-  const hours = items.reduce(
-    (sum, p) => sum + (summaries.get(p.runrunit_project_id)?.hours ?? 0),
-    0,
-  );
   return (
     <section
       ref={setNodeRef}
@@ -93,29 +88,24 @@ function DayLane({
         isOver && "ring-2 ring-primary/60",
       )}
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2 md:w-32 md:flex-col md:items-start md:justify-center md:gap-1 md:border-b-0 md:border-r">
-        <div className="flex items-baseline gap-2 md:flex-col md:gap-0">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            {day.weekday}
-          </span>
-          <span className={cn("text-xl font-semibold tabular-nums", day.isToday && "text-primary")}>
-            {day.dayOfMonth}
-          </span>
-        </div>
-        <div className="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground md:ml-0 md:flex-col md:items-start md:gap-0.5">
-          <span>
-            <span className="font-semibold text-foreground tabular-nums">{items.length}</span>{" "}
-            {items.length === 1 ? "projeto" : "projetos"}
-          </span>
-          {items.length > 0 && (
-            <span>
-              <span className="font-semibold text-foreground tabular-nums">
-                {formatHoursCompact(hours)}
-              </span>{" "}
-              estimadas
-            </span>
+      <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 md:w-16 md:flex-col md:justify-center md:gap-0 md:border-b-0 md:border-r md:px-1">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          {day.weekday}
+        </span>
+        <span
+          className={cn(
+            "text-lg font-semibold leading-tight tabular-nums",
+            day.isToday && "text-primary",
           )}
-        </div>
+        >
+          {day.dayOfMonth}
+        </span>
+        <span
+          className="ml-auto text-[10px] text-muted-foreground md:ml-0 md:mt-0.5"
+          title={`${items.length} ${items.length === 1 ? "projeto" : "projetos"}`}
+        >
+          <span className="font-semibold text-foreground tabular-nums">{items.length}</span> proj.
+        </span>
       </header>
       <div className="min-w-0 flex-1 overflow-x-auto">
         {items.length === 0 ? (
