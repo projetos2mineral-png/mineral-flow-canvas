@@ -1,8 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import {
+  createLane,
   fetchLanes,
   findLaneByTitle,
   isMonthlyLaneTitle,
+  laneBelongsToAssignee,
   monthlyTitleToDateISO,
   normalizeStatus,
   type CardStatus,
@@ -18,6 +20,54 @@ import { targetLaneTitleFor } from "@/lib/projects";
  */
 
 const DONE_LANE_TITLES = ["Concluídos", "Concluidos"];
+
+/** Fila que recebe, em cada quadro, os cards de um projeto suspenso. */
+export const SUSPENDED_LANE_TITLE = "SUSPENSO/AG. INFORMAÇÃO";
+
+/** Compara títulos ignorando caixa, acentos e espaços ("Suspenso / Ag. Informacao"). */
+function laneTitleKey(title: string): string {
+  return title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+}
+
+/** Fila de suspensos do quadro do responsável, quando já existe. */
+export function findSuspendedLane(
+  lanes: Pick<Lane, "id" | "assignee_name" | "title" | "position">[],
+  assigneeName: string,
+): Lane | null {
+  const key = laneTitleKey(SUSPENDED_LANE_TITLE);
+  const found = lanes.find(
+    (lane) => laneBelongsToAssignee(lane, assigneeName) && laneTitleKey(lane.title) === key,
+  );
+  return (found as Lane | undefined) ?? null;
+}
+
+/**
+ * Devolve a fila de suspensos do quadro, criando-a ao final do quadro quando
+ * ainda não existe. A lista `lanes` recebe a fila criada, para que chamadas
+ * seguintes no mesmo lote a reutilizem.
+ */
+export async function ensureSuspendedLane(lanes: Lane[], assigneeName: string): Promise<Lane> {
+  const existing = findSuspendedLane(lanes, assigneeName);
+  if (existing) return existing;
+  const position =
+    lanes
+      .filter((lane) => laneBelongsToAssignee(lane, assigneeName))
+      .reduce((max, lane) => Math.max(max, lane.position ?? 0), -1) + 1;
+  try {
+    const created = await createLane(assigneeName, SUSPENDED_LANE_TITLE, position);
+    lanes.push(created);
+    return created;
+  } catch (error) {
+    // Outra aba/usuário pode ter criado a fila no mesmo instante.
+    const again = findSuspendedLane(await fetchLanes(), assigneeName);
+    if (again) return again;
+    throw error;
+  }
+}
 
 /** Resumo de um projeto a partir dos cards de todos os responsáveis. */
 export interface ProjectCardSummary {
@@ -64,18 +114,20 @@ export function summarizeProjectCards(cards: ProjectCardRow[]): Map<number, Proj
 
 /**
  * Campos gravados em um card ao aplicar um status em todos os quadros.
- * - suspenso: sai da fila e vai para o topo de "Sem fila";
+ * `statusLaneId` é a fila do quadro ligada ao status (suspensos ou concluídos).
+ * - suspenso: vai para o topo da fila "SUSPENSO/AG. INFORMAÇÃO" do quadro;
+ *   só cai em "Sem fila" se essa fila não puder ser obtida;
  * - concluído: vai para a fila "Concluídos" do quadro, quando ela existir;
  * - demais: só o status muda, a fila é preservada.
  */
 export function statusPatchForBoard(
   status: CardStatus,
-  doneLaneId: string | null,
+  statusLaneId: string | null,
 ): Record<string, unknown> {
   if (status === "suspenso") {
-    return { status, lane_id: null, position: -1, manually_positioned: true };
+    return { status, lane_id: statusLaneId, position: -1, manually_positioned: true };
   }
-  if (status === "concluído" && doneLaneId) return { status, lane_id: doneLaneId };
+  if (status === "concluído" && statusLaneId) return { status, lane_id: statusLaneId };
   return { status };
 }
 
@@ -128,8 +180,8 @@ export async function setProjectStatusAllBoards(
   const rows = await fetchBoardRows(projectId);
   if (rows.length === 0) return { total: 0, updated: 0, failed: [] };
 
-  // Só "concluído" depende do quadro (fila "Concluídos" de cada responsável).
-  if (status !== "concluído") {
+  // "concluído" e "suspenso" dependem do quadro (fila própria de cada responsável).
+  if (status !== "concluído" && status !== "suspenso") {
     const { error } = await (supabase as any)
       .from("dashboard_project_cards")
       .update({ ...statusPatchForBoard(status, null), ...audit(updatedBy) })
@@ -142,10 +194,16 @@ export async function setProjectStatusAllBoards(
   const failed: string[] = [];
   let updated = 0;
   for (const row of rows) {
-    const doneLane = findLaneByTitle(lanes, row.assignee_name, DONE_LANE_TITLES);
+    let statusLane: Lane | null;
+    if (status === "suspenso") {
+      // Sem a fila de suspensos (falha ao criar), o card ainda é suspenso em "Sem fila".
+      statusLane = await ensureSuspendedLane(lanes, row.assignee_name).catch(() => null);
+    } else {
+      statusLane = findLaneByTitle(lanes, row.assignee_name, DONE_LANE_TITLES);
+    }
     const { error } = await (supabase as any)
       .from("dashboard_project_cards")
-      .update({ ...statusPatchForBoard(status, doneLane?.id ?? null), ...audit(updatedBy) })
+      .update({ ...statusPatchForBoard(status, statusLane?.id ?? null), ...audit(updatedBy) })
       .eq("id", row.id);
     if (error) failed.push(row.assignee_name);
     else updated++;

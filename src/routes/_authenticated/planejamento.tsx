@@ -1087,7 +1087,7 @@ function ProjectModal({
                 </Select>
                 {kanbanStatus === "suspenso" && (
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Os cards suspensos saem da fila e vão para “Sem fila” em todos os quadros.
+                    Os cards suspensos vão para a fila “SUSPENSO/AG. INFORMAÇÃO” em todos os quadros.
                   </p>
                 )}
                 {kanbanStatus === "concluído" && (

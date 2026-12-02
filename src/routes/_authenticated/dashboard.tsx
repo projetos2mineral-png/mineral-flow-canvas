@@ -147,7 +147,12 @@ import {
 } from "@/lib/board-antecedence";
 import { fetchHiddenAssignees } from "@/lib/board-visibility";
 import { reallocateBoardCardsForAntecedence, targetLaneTitleFor } from "@/lib/projects";
-import { sendProjectToDeliveryAllBoards, setProjectStatusAllBoards } from "@/lib/project-global-actions";
+import {
+  ensureSuspendedLane,
+  sendProjectToDeliveryAllBoards,
+  setProjectStatusAllBoards,
+  SUSPENDED_LANE_TITLE,
+} from "@/lib/project-global-actions";
 import { CardActionsContext, CardActionsMenu, type CardActions } from "@/components/dashboard/CardActionsMenu";
 import { aggregateWorkedHours, fetchDailyWorkedHours, secondsToHours } from "@/lib/worked-hours";
 import { monthTitleToRange } from "@/lib/worked-hours/period";
@@ -3208,19 +3213,22 @@ function AssigneeBoard({
   const suspendProject = async (it: DashboardCard) => {
     if (
       !window.confirm(
-        `Suspender "${it.project.project_name}" em todos os quadros? Os cards irão para "Sem fila".`,
+        `Suspender "${it.project.project_name}" em todos os quadros? Os cards irão para a fila "${SUSPENDED_LANE_TITLE}".`,
       )
     )
       return;
     try {
-      // Regra única (Kanban e Calendário): suspenso vai para o topo de "Sem fila".
+      // Regra única (Kanban e Calendário): suspenso vai para o topo da fila
+      // de suspensos de cada quadro; "Sem fila" só se ela não puder ser obtida.
+      const suspendedLane = await ensureSuspendedLane([...allLanes], assignee).catch(() => null);
+      const suspendedLaneId = suspendedLane?.id ?? null;
       await setProjectStatusAllBoards(it.runrunit_project_id, "suspenso", currentUserName);
       if (!it.card?.id) {
         await upsertCard({
           runrunit_project_id: it.runrunit_project_id,
           assignee_name: assignee,
           status: "suspenso",
-          lane_id: null,
+          lane_id: suspendedLaneId,
           updated_by: currentUserName,
         });
       }
@@ -3230,10 +3238,10 @@ function AssigneeBoard({
             ? {
                 ...i,
                 status: "suspenso" as CardStatus,
-                lane_id: null,
+                lane_id: suspendedLaneId,
                 position: -1,
                 card: i.card
-                  ? { ...i.card, status: "suspenso" as CardStatus, lane_id: null, position: -1, manually_positioned: true }
+                  ? { ...i.card, status: "suspenso" as CardStatus, lane_id: suspendedLaneId, position: -1, manually_positioned: true }
                   : i.card,
               }
             : i,
@@ -3243,6 +3251,7 @@ function AssigneeBoard({
     } catch (e) {
       toast.error("Falha ao suspender projeto: " + (e as Error).message);
     }
+    await qc.invalidateQueries({ queryKey: ["dashboard", "lanes"] });
     await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     await qc.invalidateQueries({ queryKey: ["dashboard", "projects"] });
   };

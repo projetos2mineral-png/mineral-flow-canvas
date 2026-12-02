@@ -14,6 +14,7 @@ import {
   sendProjectToDeliveryAllBoards,
   sendProjectToMonthAllBoards,
   setProjectStatusAllBoards,
+  SUSPENDED_LANE_TITLE,
   summarizeProjectCards,
   type MoveAllBoardsResult,
   type ProjectCardSummary,
@@ -68,6 +69,8 @@ export function useProjectGlobalActions(): {
     Promise.all([
       qc.invalidateQueries({ queryKey: ["dashboard", "cards"] }),
       qc.invalidateQueries({ queryKey: ["dashboard", "projects"] }),
+      // Suspender pode criar a fila de suspensos em algum quadro.
+      qc.invalidateQueries({ queryKey: ["dashboard", "lanes"] }),
     ]);
 
   const applyStatusAllBoards = async (project: PlanningProject, status: CardStatus) => {
@@ -122,7 +125,7 @@ export function useProjectGlobalActions(): {
     onSuspend: (project) => {
       if (
         !window.confirm(
-          `Suspender "${project.project_name}" em todos os quadros? Os cards irão para "Sem fila".`,
+          `Suspender "${project.project_name}" em todos os quadros? Os cards irão para a fila "${SUSPENDED_LANE_TITLE}".`,
         )
       )
         return;

@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
 import {
+  findSuspendedLane,
   monthlyLaneTitleOptions,
   statusPatchForBoard,
   summarizeProjectCards,
@@ -30,10 +31,10 @@ function card(patch: Partial<ProjectCardRow>): ProjectCardRow {
 }
 
 describe("statusPatchForBoard", () => {
-  it("suspenso tira o card da fila e o coloca no topo de Sem fila", () => {
-    expect(statusPatchForBoard("suspenso", "done")).toEqual({
+  it("suspenso leva o card para o topo da fila SUSPENSO/AG. INFORMAÇÃO do quadro", () => {
+    expect(statusPatchForBoard("suspenso", "susp")).toEqual({
       status: "suspenso",
-      lane_id: null,
+      lane_id: "susp",
       position: -1,
       manually_positioned: true,
     });
@@ -49,6 +50,23 @@ describe("statusPatchForBoard", () => {
   it("concluído sem fila Concluídos e demais status preservam a fila", () => {
     expect(statusPatchForBoard("concluído", null)).toEqual({ status: "concluído" });
     expect(statusPatchForBoard("em andamento", "done")).toEqual({ status: "em andamento" });
+  });
+});
+
+describe("findSuspendedLane", () => {
+  const lanes = [
+    { id: "nov", assignee_name: "Laura", title: "Novembro/2026", position: 0 },
+    { id: "susp-laura", assignee_name: "Laura", title: "Suspenso / Ag. Informacao", position: 1 },
+    { id: "susp-caio", assignee_name: "Caio", title: "SUSPENSO/AG. INFORMAÇÃO", position: 0 },
+  ];
+
+  it("acha a fila de suspensos do próprio quadro, ignorando caixa, acento e espaços", () => {
+    expect(findSuspendedLane(lanes, "Laura")?.id).toBe("susp-laura");
+    expect(findSuspendedLane(lanes, "Caio")?.id).toBe("susp-caio");
+  });
+
+  it("não usa a fila de suspensos de outro responsável", () => {
+    expect(findSuspendedLane(lanes, "João")).toBeNull();
   });
 });
 
