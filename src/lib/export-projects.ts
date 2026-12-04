@@ -1,6 +1,10 @@
 import * as XLSX from "xlsx";
 import type { ProjectPerson, RunrunitProject } from "@/lib/projects";
-import { STATUS_LABEL, type CardStatus } from "@/lib/dashboard";
+import {
+  planningEffectiveDate,
+  STATUS_LABEL,
+  type CardStatus,
+} from "@/lib/dashboard";
 
 const formatDate = (value: string | null): string => {
   if (!value) return "";
@@ -246,8 +250,8 @@ export const CALENDAR_EXPORT_HEADERS = [
   "Nome do projeto/card",
   "Cliente",
   "Grupo",
-  "Data desejada",
-  "Data manual",
+  "Data Runrun.it",
+  "Data no calendário",
   "Status geral",
   "Detalhes internos do planejamento",
 ] as const;
@@ -258,6 +262,7 @@ export interface CalendarExportCard {
   project_group_name: string | null;
   desired_delivery_date?: string | null;
   planning_date: string | null;
+  position?: number | null;
   planning_status?: string | null;
   detail?: string | null;
 }
@@ -278,7 +283,12 @@ export function buildCalendarExportRows(cards: readonly CalendarExportCard[]): s
       c.client_name ?? "",
       c.project_group_name ?? "",
       isoToBrDate(c.desired_delivery_date),
-      isoToBrDate(c.planning_date),
+      isoToBrDate(
+        planningEffectiveDate({
+          ...c,
+          position: c.position ?? null,
+        } as Parameters<typeof planningEffectiveDate>[0]),
+      ),
       statusLabel(c.planning_status),
       noteValue(c.detail),
     ]),
