@@ -60,12 +60,11 @@ import {
   clearPlanningDate,
   planningEffectiveDate,
   PLANNING_STATUSES,
-  PLANNING_STATUS_LABEL,
-  PLANNING_STATUS_CLASS,
-  PLANNING_STATUS_DOT,
+  DEFAULT_PLANNING_STATUS,
   normalizePlanningStatus,
   STATUSES,
   STATUS_LABEL,
+  STATUS_CARD_CLASS,
   STATUS_DOT_CLASS,
   type CardStatus,
   type PlanningProject,
@@ -379,7 +378,7 @@ function PlanningPage() {
             <SelectContent>
               <SelectItem value="__all__">Todos os status</SelectItem>
               {PLANNING_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>{PLANNING_STATUS_LABEL[s]}</SelectItem>
+                <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -819,7 +818,7 @@ function CompactCard({
       onClick={onClick}
       className={cn(
         "relative overflow-hidden rounded-md border px-2 py-1 cursor-pointer hover:shadow-sm transition-shadow",
-        PLANNING_STATUS_CLASS[status],
+        STATUS_CARD_CLASS[status],
         dragging && "shadow-lg opacity-90",
         compact ? "text-[10.5px] leading-tight" : "text-xs"
       )}
@@ -834,7 +833,7 @@ function CompactCard({
       />
       <div className="min-w-0">
         <div className="flex items-center gap-1">
-          <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", PLANNING_STATUS_DOT[status])} />
+          <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", STATUS_DOT_CLASS[status])} />
           <span className="font-medium truncate flex-1">{project.project_name}</span>
           {hasDetail && <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />}
         </div>
@@ -970,7 +969,7 @@ function ProjectModal({
   const [replicate, setReplicate] = useState(false);
   const [kanbanStatus, setKanbanStatus] = useState<CardStatus>("em andamento");
   const [dateStr, setDateStr] = useState<string>("");
-  const [status, setStatus] = useState<PlanningStatus>("em andamento");
+  const [status, setStatus] = useState<PlanningStatus>(DEFAULT_PLANNING_STATUS);
   const [detail, setDetail] = useState<string>("");
   const [saving, setSaving] = useState(false);
 
@@ -1069,12 +1068,12 @@ function ProjectModal({
               <Input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} className="mt-1" />
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground">Status</label>
+              <label className="text-xs font-medium text-muted-foreground">Status geral do projeto</label>
               <Select
                 value={status}
                 onValueChange={(v) => {
                   setStatus(v as PlanningStatus);
-                  // Os três status do planejamento existem também no Kanban.
+                  // Sugere o mesmo status caso o usuário decida replicar no Kanban.
                   setKanbanStatus(v as PlanningStatus);
                 }}
               >
@@ -1085,8 +1084,8 @@ function ProjectModal({
                   {PLANNING_STATUSES.map((s) => (
                     <SelectItem key={s} value={s}>
                       <span className="inline-flex items-center gap-2">
-                        <span className={cn("h-2 w-2 rounded-full", PLANNING_STATUS_DOT[s])} />
-                        {PLANNING_STATUS_LABEL[s]}
+                        <span className={cn("h-2 w-2 rounded-full", STATUS_DOT_CLASS[s])} />
+                        {STATUS_LABEL[s]}
                       </span>
                     </SelectItem>
                   ))}

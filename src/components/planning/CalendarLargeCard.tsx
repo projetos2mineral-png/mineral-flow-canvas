@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Building2, CalendarDays, Clock, FileText, Users } from "lucide-react";
 import {
-  PLANNING_STATUS_CLASS,
+  STATUS_CARD_CLASS,
   STATUS_DOT_CLASS,
   STATUS_LABEL,
   normalizePlanningStatus,
@@ -49,11 +49,17 @@ export function CalendarLargeCard({
   const hasDetail = !!project.detail?.trim();
   const tags = summary ? TAGS.filter((t) => summary[t.key]) : [];
   const assigneeCount = summary?.assignees.length ?? 0;
+  // O status do Kanban é só informativo: a cor do card segue o status geral do projeto.
+  const kanbanLabel = !summary
+    ? "Sem card no Kanban"
+    : summary.status === "misto"
+      ? "Kanban: variados"
+      : `Kanban: ${STATUS_LABEL[summary.status]}`;
   return (
     <article
       className={cn(
         "relative flex h-[176px] w-[220px] shrink-0 flex-col justify-between overflow-hidden rounded-[8px] border p-2.5 shadow-sm",
-        PLANNING_STATUS_CLASS[planningStatus],
+        STATUS_CARD_CLASS[planningStatus],
         dragging && "shadow-lg",
       )}
     >
@@ -121,16 +127,18 @@ export function CalendarLargeCard({
         </div>
       </div>
       <div className="mt-auto flex h-6 shrink-0 items-center gap-1.5 rounded-md border border-border/40 bg-background/50 px-2 text-[10px] leading-none text-muted-foreground">
-        {!summary ? (
-          <span>Sem card no Kanban</span>
-        ) : summary.status === "misto" ? (
-          <span>Kanban: status variados</span>
-        ) : (
-          <>
-            <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT_CLASS[summary.status])} />
-            <span className="truncate">Kanban: {STATUS_LABEL[summary.status]}</span>
-          </>
-        )}
+        <span
+          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT_CLASS[planningStatus])}
+        />
+        <span
+          className="min-w-0 truncate font-medium text-foreground"
+          title={`Status geral: ${STATUS_LABEL[planningStatus]}`}
+        >
+          {STATUS_LABEL[planningStatus]}
+        </span>
+        <span className="ml-auto min-w-0 truncate" title={kanbanLabel}>
+          {kanbanLabel}
+        </span>
       </div>
     </article>
   );

@@ -1351,30 +1351,19 @@ export async function updateReview(
 }
 
 // ---------- Planning ----------
-export const PLANNING_STATUSES = ["em andamento", "em revisão", "concluído"] as const;
-export type PlanningStatus = (typeof PLANNING_STATUSES)[number];
+// O status geral do projeto no Calendário é independente do status de cada
+// responsável no Kanban, mas usa o mesmo catálogo (rótulos e cores de STATUS_*).
+export const PLANNING_STATUSES = STATUSES;
+export type PlanningStatus = CardStatus;
 
-export const PLANNING_STATUS_LABEL: Record<PlanningStatus, string> = {
-  "em andamento": "Em Andamento",
-  "em revisão": "Em Revisão",
-  "concluído": "Concluído",
-};
-
-export const PLANNING_STATUS_CLASS: Record<PlanningStatus, string> = {
-  "em andamento": "bg-yellow-50 border-yellow-300 border-l-4 border-l-yellow-500",
-  "em revisão": "bg-purple-50 border-purple-300 border-l-4 border-l-purple-500",
-  "concluído": "bg-green-50 border-green-300 border-l-4 border-l-green-500",
-};
-
-export const PLANNING_STATUS_DOT: Record<PlanningStatus, string> = {
-  "em andamento": "bg-yellow-500",
-  "em revisão": "bg-purple-500",
-  "concluído": "bg-green-500",
-};
+/** Status de um projeto que ainda não teve status salvo no Calendário. */
+export const DEFAULT_PLANNING_STATUS: PlanningStatus = "a iniciar";
 
 export function normalizePlanningStatus(s: string | null | undefined): PlanningStatus {
   const v = (s ?? "").toLowerCase().trim();
-  return (PLANNING_STATUSES as readonly string[]).includes(v) ? (v as PlanningStatus) : "em andamento";
+  return (PLANNING_STATUSES as readonly string[]).includes(v)
+    ? (v as PlanningStatus)
+    : DEFAULT_PLANNING_STATUS;
 }
 
 export type PlanningProject = {
@@ -1490,7 +1479,7 @@ export async function upsertPlanning(input: {
     .insert({
       runrunit_project_id: input.runrunit_project_id,
       planning_date: input.planning_date ?? null,
-      planning_status: input.planning_status ?? "em andamento",
+      planning_status: input.planning_status ?? DEFAULT_PLANNING_STATUS,
       detail: input.detail ?? null,
       position: input.position ?? 0,
     })
