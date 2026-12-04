@@ -32,6 +32,7 @@ import {
   type CapacityRow,
 } from "@/lib/capacity-overview";
 import { monthlyLaneTitle } from "@/lib/dashboard";
+import { currentCapacityMonth } from "@/lib/capacity-period";
 import {
   aggregateWorkedHours,
   fetchDailyWorkedHours,
@@ -56,6 +57,8 @@ export const Route = createFileRoute("/_authenticated/capacidade")({
         content:
           "Compare horas disponíveis e horas planejadas por colaborador e acompanhe a ocupação da equipe.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: () => (
@@ -68,7 +71,8 @@ export const Route = createFileRoute("/_authenticated/capacidade")({
 const ALL = "__all__";
 
 function CapacityPage() {
-  const [month, setMonth] = useState<string>(ALL);
+  const [initialMonth] = useState(currentCapacityMonth);
+  const [month, setMonth] = useState<string>(initialMonth);
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
 
@@ -157,8 +161,8 @@ function CapacityPage() {
     const demandMonths = (demands.data ?? [])
       .map((d) => (d.desired_date ? monthlyLaneTitle(d.desired_date) : ""))
       .filter(Boolean);
-    return collectMonths(lanes.data ?? [], capacities.data ?? [], demandMonths);
-  }, [lanes.data, capacities.data, demands.data]);
+    return collectMonths(lanes.data ?? [], capacities.data ?? [], [...demandMonths, initialMonth]);
+  }, [lanes.data, capacities.data, demands.data, initialMonth]);
 
   const rows = useMemo<CapacityRow[]>(() => {
     if (loading || error) return [];

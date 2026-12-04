@@ -14,6 +14,7 @@ import {
 import { planningEffectiveDate, type PlanningProject, type PlanningStatus } from "@/lib/dashboard";
 import type { ProjectCardSummary } from "@/lib/project-global-actions";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CalendarLargeCard } from "./CalendarLargeCard";
 import { ProjectGlobalActionsMenu } from "./ProjectGlobalActionsMenu";
 import type { ProjectGlobalActions } from "./useProjectGlobalActions";
@@ -128,25 +129,31 @@ function DayLane({
         isOver && "ring-2 ring-primary/60",
       )}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 md:w-16 md:flex-col md:justify-center md:gap-0 md:border-b-0 md:border-r md:px-1">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-          {day.weekday}
-        </span>
-        <span
-          className={cn(
-            "text-lg font-semibold leading-tight tabular-nums",
-            day.isToday && "text-primary",
-          )}
-        >
-          {day.dayOfMonth}
-        </span>
-        <span
-          className="ml-auto text-[10px] text-muted-foreground md:ml-0 md:mt-0.5"
-          title={`${items.length} ${items.length === 1 ? "projeto" : "projetos"}`}
-        >
-          <span className="font-semibold text-foreground tabular-nums">{items.length}</span> proj.
-        </span>
-      </header>
+      <TooltipProvider delayDuration={250}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <header
+              tabIndex={0}
+              className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring md:w-16 md:flex-col md:justify-center md:gap-0 md:border-b-0 md:border-r md:px-1"
+            >
+              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                {day.weekday}
+              </span>
+              <span
+                className={cn(
+                  "text-lg font-semibold leading-tight tabular-nums",
+                  day.isToday && "text-primary",
+                )}
+              >
+                {day.dayOfMonth}
+              </span>
+            </header>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            {items.length} {items.length === 1 ? "projeto" : "projetos"}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <div className="min-w-0 flex-1 overflow-x-auto">
         {items.length === 0 ? (
           <p className="flex h-14 items-center px-3 text-xs text-muted-foreground">
@@ -227,7 +234,7 @@ export function WeekLanesView({
         {days.map((day) => (
           <Fragment key={day.iso}>
             {day.monthLabel ? (
-              <h2 className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h2 className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
                 {day.monthLabel}
               </h2>
             ) : null}
