@@ -20,7 +20,7 @@ export interface ProjectGlobalActionsMenuProps {
   className?: string;
 }
 
-/** Menu ⋮ do card do Calendário: ações que valem para todos os quadros do Kanban. */
+/** Menu ⋮ do card do Calendário: ações em lote (status vale para o Calendário e todos os quadros). */
 export function ProjectGlobalActionsMenu({
   project,
   actions,

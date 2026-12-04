@@ -7,6 +7,7 @@ import {
   laneBelongsToAssignee,
   monthlyTitleToDateISO,
   normalizeStatus,
+  upsertPlanning,
   type CardStatus,
   type Lane,
   type ProjectCardRow,
@@ -209,6 +210,42 @@ export async function setProjectStatusAllBoards(
     else updated++;
   }
   return { total: rows.length, updated, failed };
+}
+
+/** Dependências de `setProjectStatusEverywhere`, substituíveis em teste. */
+export interface StatusEverywhereDeps {
+  savePlanning: (input: {
+    planning_id: string | null;
+    runrunit_project_id: number;
+    planning_status: CardStatus;
+  }) => Promise<unknown>;
+  setBoards: (
+    projectId: number,
+    status: CardStatus,
+    updatedBy: string,
+  ) => Promise<StatusAllBoardsResult>;
+}
+
+/**
+ * Ação em lote do Calendário: grava o status geral do projeto (Calendário) e
+ * aplica o mesmo status em todos os quadros do Kanban. O status do Calendário
+ * continua editável sozinho depois, sem tocar no Kanban.
+ */
+export async function setProjectStatusEverywhere(
+  project: { runrunit_project_id: number; planning_id: string | null },
+  status: CardStatus,
+  updatedBy: string,
+  deps: StatusEverywhereDeps = {
+    savePlanning: upsertPlanning,
+    setBoards: setProjectStatusAllBoards,
+  },
+): Promise<StatusAllBoardsResult> {
+  await deps.savePlanning({
+    planning_id: project.planning_id,
+    runrunit_project_id: project.runrunit_project_id,
+    planning_status: status,
+  });
+  return deps.setBoards(project.runrunit_project_id, status, updatedBy);
 }
 
 export interface MoveAllBoardsResult {

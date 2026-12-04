@@ -349,6 +349,31 @@ function PlanningPage() {
     }
   };
 
+  // Status geral do Calendário, trocado direto no card: não toca no Kanban.
+  const changeStatus = async (project: PlanningProject, status: PlanningStatus) => {
+    const key = ["planning", "projects"];
+    await qc.cancelQueries({ queryKey: key });
+    const previous = qc.getQueryData<PlanningProject[]>(key);
+    qc.setQueryData<PlanningProject[]>(key, (rows) =>
+      rows?.map((p) =>
+        p.runrunit_project_id === project.runrunit_project_id
+          ? { ...p, planning_status: status }
+          : p,
+      ),
+    );
+    try {
+      await upsertPlanning({
+        planning_id: project.planning_id,
+        runrunit_project_id: project.runrunit_project_id,
+        planning_status: status,
+      });
+    } catch (e) {
+      qc.setQueryData(key, previous);
+      toast.error("Falha ao alterar status: " + (e as Error).message);
+    }
+    void qc.invalidateQueries({ queryKey: key });
+  };
+
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
       {/* Header */}
@@ -471,6 +496,7 @@ function PlanningPage() {
                 actions={globalActions}
                 onOpen={setOpenProject}
                 onMove={moveTo}
+                onStatusChange={changeStatus}
                 todayISO={todayISO}
                 scrollToTodaySignal={todaySignal}
                 onLoadEarlier={() => setFlowRange((r) => ({ ...r, back: r.back + DAY_FLOW_STEP }))}
@@ -485,6 +511,7 @@ function PlanningPage() {
                 actions={globalActions}
                 onOpen={setOpenProject}
                 onMove={moveTo}
+                onStatusChange={changeStatus}
               />
             )}
             {view === "mes" && (

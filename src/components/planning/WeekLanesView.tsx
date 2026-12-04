@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { planningEffectiveDate, type PlanningProject } from "@/lib/dashboard";
+import { planningEffectiveDate, type PlanningProject, type PlanningStatus } from "@/lib/dashboard";
 import type { ProjectCardSummary } from "@/lib/project-global-actions";
 import { cn } from "@/lib/utils";
 import { CalendarLargeCard } from "./CalendarLargeCard";
@@ -34,6 +34,8 @@ export interface WeekLanesViewProps {
   actions: ProjectGlobalActions;
   onOpen: (project: PlanningProject) => void;
   onMove: (project: PlanningProject, dateISO: string) => void;
+  /** Troca só o status geral do Calendário (não toca no Kanban). */
+  onStatusChange: (project: PlanningProject, status: PlanningStatus) => void;
   /** Conteúdo opcional antes/depois das raias (ex.: carregar mais dias). */
   before?: ReactNode;
   after?: ReactNode;
@@ -46,11 +48,13 @@ function DraggableCard({
   summary,
   actions,
   onOpen,
+  onStatusChange,
 }: {
   project: PlanningProject;
   summary: ProjectCardSummary | undefined;
   actions: ProjectGlobalActions;
   onOpen: (project: PlanningProject) => void;
+  onStatusChange: (project: PlanningProject, status: PlanningStatus) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: cardId(project) });
   return (
@@ -64,6 +68,7 @@ function DraggableCard({
         project={project}
         summary={summary}
         onOpen={onOpen}
+        onStatusChange={onStatusChange}
         menu={<ProjectGlobalActionsMenu project={project} actions={actions} />}
       />
     </li>
@@ -76,12 +81,14 @@ function DayLane({
   summaries,
   actions,
   onOpen,
+  onStatusChange,
 }: {
   day: WeekLaneDay;
   items: PlanningProject[];
   summaries: Map<number, ProjectCardSummary>;
   actions: ProjectGlobalActions;
   onOpen: (project: PlanningProject) => void;
+  onStatusChange: (project: PlanningProject, status: PlanningStatus) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `d:${day.iso}` });
   return (
@@ -128,6 +135,7 @@ function DayLane({
                 summary={summaries.get(p.runrunit_project_id)}
                 actions={actions}
                 onOpen={onOpen}
+                onStatusChange={onStatusChange}
               />
             ))}
           </ul>
@@ -145,6 +153,7 @@ export function WeekLanesView({
   actions,
   onOpen,
   onMove,
+  onStatusChange,
   before,
   after,
 }: WeekLanesViewProps) {
@@ -188,6 +197,7 @@ export function WeekLanesView({
               summaries={summaries}
               actions={actions}
               onOpen={onOpen}
+              onStatusChange={onStatusChange}
             />
           </Fragment>
         ))}

@@ -14,6 +14,7 @@ import {
   sendProjectToDeliveryAllBoards,
   sendProjectToMonthAllBoards,
   setProjectStatusAllBoards,
+  setProjectStatusEverywhere,
   SUSPENDED_LANE_TITLE,
   summarizeProjectCards,
   type MoveAllBoardsResult,
@@ -82,15 +83,26 @@ export function useProjectGlobalActions(): {
     return result.updated;
   };
 
+  // Ação em lote do menu ⋮: Calendário + todos os quadros do Kanban.
   const runStatus = async (project: PlanningProject, status: CardStatus) => {
-    const id = toast.loading("Atualizando status em todos os quadros…");
+    const id = toast.loading("Atualizando status no Calendário e em todos os quadros…");
     try {
-      const updated = await applyStatusAllBoards(project, status);
-      if (updated === 0) toast.warning("Nenhum card encontrado para este projeto.", { id });
-      else toast.success(`${STATUS_LABEL[status]} aplicado em ${updated} quadro(s)`, { id });
+      const result = await setProjectStatusEverywhere(project, status, updatedBy);
+      const label = STATUS_LABEL[status];
+      if (result.failed.length) {
+        toast.error(
+          `${label} aplicado no Calendário, mas falhou no Kanban de: ${result.failed.join(", ")}`,
+          { id },
+        );
+      } else if (result.total === 0) {
+        toast.success(`${label} aplicado no Calendário (projeto sem cards no Kanban)`, { id });
+      } else {
+        toast.success(`${label} aplicado no Calendário e em ${result.updated} quadro(s)`, { id });
+      }
     } catch (e) {
       toast.error("Falha ao atualizar status: " + (e as Error).message, { id });
     }
+    await Promise.all([refreshKanban(), qc.invalidateQueries({ queryKey: ["planning", "projects"] })]);
   };
 
   const runMove = async (run: () => Promise<MoveAllBoardsResult>, destination: string) => {
@@ -125,7 +137,7 @@ export function useProjectGlobalActions(): {
     onSuspend: (project) => {
       if (
         !window.confirm(
-          `Suspender "${project.project_name}" em todos os quadros? Os cards irão para a fila "${SUSPENDED_LANE_TITLE}".`,
+          `Suspender "${project.project_name}" no Calendário e em todos os quadros? Os cards irão para a fila "${SUSPENDED_LANE_TITLE}".`,
         )
       )
         return;

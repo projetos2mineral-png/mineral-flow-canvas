@@ -5,6 +5,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import {
   findSuspendedLane,
   monthlyLaneTitleOptions,
+  setProjectStatusEverywhere,
   statusPatchForBoard,
   summarizeProjectCards,
 } from "./project-global-actions";
@@ -112,5 +113,27 @@ describe("monthlyLaneTitleOptions", () => {
         { title: "Janeiro/2027" },
       ]),
     ).toEqual(["Novembro/2026", "Dezembro/2026", "Janeiro/2027"]);
+  });
+});
+
+describe("setProjectStatusEverywhere", () => {
+  it("atualiza o status do Calendário junto com todos os quadros do Kanban", async () => {
+    const savePlanning = vi.fn().mockResolvedValue({ id: "pl-1" });
+    const setBoards = vi.fn().mockResolvedValue({ total: 3, updated: 3, failed: [] });
+
+    const result = await setProjectStatusEverywhere(
+      { runrunit_project_id: 42, planning_id: "pl-1" },
+      "aguardando órgão",
+      "Lucas",
+      { savePlanning, setBoards },
+    );
+
+    expect(savePlanning).toHaveBeenCalledWith({
+      planning_id: "pl-1",
+      runrunit_project_id: 42,
+      planning_status: "aguardando órgão",
+    });
+    expect(setBoards).toHaveBeenCalledWith(42, "aguardando órgão", "Lucas");
+    expect(result.updated).toBe(3);
   });
 });
