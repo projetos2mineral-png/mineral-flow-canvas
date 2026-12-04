@@ -59,7 +59,6 @@ import {
   PLANNING_STATUSES,
   DEFAULT_PLANNING_STATUS,
   normalizePlanningStatus,
-  STATUSES,
   STATUS_LABEL,
   STATUS_CARD_CLASS,
   STATUS_DOT_CLASS,
@@ -1000,8 +999,8 @@ function ProjectModal({
   onApplyKanbanStatus: (project: PlanningProject, status: CardStatus) => Promise<number>;
 }) {
   // Replicação opcional do status para o Kanban de todos os responsáveis.
+  // O status replicado é sempre o "Status geral do projeto" escolhido acima.
   const [replicate, setReplicate] = useState(false);
-  const [kanbanStatus, setKanbanStatus] = useState<CardStatus>("em andamento");
   const [status, setStatus] = useState<PlanningStatus>(DEFAULT_PLANNING_STATUS);
   const [detail, setDetail] = useState<string>("");
   const [saving, setSaving] = useState(false);
@@ -1011,7 +1010,6 @@ function ProjectModal({
     setStatus(normalizePlanningStatus(project.planning_status));
     setDetail(project.detail ?? "");
     setReplicate(false);
-    setKanbanStatus(normalizePlanningStatus(project.planning_status));
   }, [project]);
 
   if (!project) return null;
@@ -1026,10 +1024,10 @@ function ProjectModal({
         detail: detail || null,
       });
       if (replicate) {
-        const updated = await onApplyKanbanStatus(project, kanbanStatus);
+        const updated = await onApplyKanbanStatus(project, status);
         toast.success(
           updated > 0
-            ? `Planejamento salvo · ${STATUS_LABEL[kanbanStatus]} aplicado em ${updated} quadro(s)`
+            ? `Planejamento salvo · ${STATUS_LABEL[status]} aplicado em ${updated} quadro(s)`
             : "Planejamento salvo · nenhum card deste projeto no Kanban",
         );
       } else {
@@ -1076,11 +1074,7 @@ function ProjectModal({
               <label className="text-xs font-medium text-muted-foreground">Status geral do projeto</label>
               <Select
                 value={status}
-                onValueChange={(v) => {
-                  setStatus(v as PlanningStatus);
-                  // Sugere o mesmo status caso o usuário decida replicar no Kanban.
-                  setKanbanStatus(v as PlanningStatus);
-                }}
+                onValueChange={(v) => setStatus(v as PlanningStatus)}
               >
                 <SelectTrigger className="mt-1">
                   <SelectValue />
@@ -1109,37 +1103,15 @@ function ProjectModal({
                 Replicar status para todos os responsáveis no Kanban
               </label>
             </div>
-            {replicate && (
-              <div>
-                <label htmlFor="kanban-status" className="text-xs font-medium text-muted-foreground">
-                  Status no Kanban (todos os quadros)
-                </label>
-                <Select value={kanbanStatus} onValueChange={(v) => setKanbanStatus(v as CardStatus)}>
-                  <SelectTrigger id="kanban-status" className="mt-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUSES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        <span className="inline-flex items-center gap-2">
-                          <span className={cn("h-2 w-2 rounded-full", STATUS_DOT_CLASS[s])} />
-                          {STATUS_LABEL[s]}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {kanbanStatus === "suspenso" && (
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Os cards suspensos vão para a fila “SUSPENSO/AG. INFORMAÇÃO” em todos os quadros.
-                  </p>
-                )}
-                {kanbanStatus === "concluído" && (
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Os cards vão para a fila “Concluídos” nos quadros onde ela existir.
-                  </p>
-                )}
-              </div>
+            {replicate && status === "suspenso" && (
+              <p className="text-[11px] text-muted-foreground">
+                Os cards suspensos vão para a fila “SUSPENSO/AG. INFORMAÇÃO” em todos os quadros.
+              </p>
+            )}
+            {replicate && status === "concluído" && (
+              <p className="text-[11px] text-muted-foreground">
+                Os cards vão para a fila “Concluídos” nos quadros onde ela existir.
+              </p>
             )}
           </div>
           <div>
