@@ -248,6 +248,8 @@ export const CALENDAR_EXPORT_HEADERS = [
   "Grupo",
   "Data desejada",
   "Data manual",
+  "Status geral",
+  "Detalhes internos do planejamento",
 ] as const;
 
 export interface CalendarExportCard {
@@ -256,6 +258,8 @@ export interface CalendarExportCard {
   project_group_name: string | null;
   desired_delivery_date?: string | null;
   planning_date: string | null;
+  planning_status?: string | null;
+  detail?: string | null;
 }
 
 /** "YYYY-MM-DD..." -> "dd/mm/aaaa" sem conversão de fuso; vazio quando ausente. */
@@ -275,6 +279,8 @@ export function buildCalendarExportRows(cards: readonly CalendarExportCard[]): s
       c.project_group_name ?? "",
       isoToBrDate(c.desired_delivery_date),
       isoToBrDate(c.planning_date),
+      statusLabel(c.planning_status),
+      noteValue(c.detail),
     ]),
   ];
 }
@@ -282,7 +288,15 @@ export function buildCalendarExportRows(cards: readonly CalendarExportCard[]): s
 /** Baixa um .xlsx com os cards visíveis do Calendário; somente leitura. */
 export function exportCalendarCardsToExcel(fileLabel: string, cards: readonly CalendarExportCard[]): void {
   const sheet = XLSX.utils.aoa_to_sheet(buildCalendarExportRows(cards));
-  sheet["!cols"] = [{ wch: 50 }, { wch: 30 }, { wch: 24 }, { wch: 16 }, { wch: 16 }];
+  sheet["!cols"] = [
+    { wch: 50 },
+    { wch: 30 },
+    { wch: 24 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 24 },
+    { wch: 60 },
+  ];
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "Calendário");
   XLSX.writeFile(book, laneExportFileName(`Calendario ${fileLabel}`));
