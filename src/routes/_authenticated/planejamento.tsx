@@ -76,6 +76,7 @@ import { ProjectSearchJump } from "@/components/planning/ProjectSearchJump";
 import { CalendarImportMenu } from "@/components/planning/CalendarImportMenu";
 import { DayFlowView } from "@/components/planning/DayFlowView";
 import { buildDayRange, expandRangeToInclude } from "@/lib/planning-day-range";
+import { distinctDayStatuses } from "@/lib/planning-day-status";
 import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
 import { ProjectLinkedInfo } from "@/components/planning/ProjectLinkedInfo";
 import { RequireLevel } from "@/components/RequireLevel";
@@ -147,38 +148,6 @@ const MONTH_NAMES = [
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
 ];
 const WEEKDAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const CLIENT_COLOR_CLASSES = [
-  "bg-sky-500",
-  "bg-emerald-500",
-  "bg-violet-500",
-  "bg-amber-500",
-  "bg-rose-500",
-  "bg-cyan-500",
-  "bg-indigo-500",
-  "bg-orange-500",
-  "bg-teal-500",
-  "bg-fuchsia-500",
-  "bg-lime-500",
-  "bg-blue-500",
-];
-const UNKNOWN_CLIENT_COLOR_CLASS = "bg-slate-400";
-
-function normalizeClientName(clientName: string | null | undefined) {
-  const normalized = clientName?.trim().toLocaleLowerCase("pt-BR");
-  return normalized || null;
-}
-
-function clientColorClass(clientName: string | null | undefined) {
-  const normalized = normalizeClientName(clientName);
-  if (!normalized) return UNKNOWN_CLIENT_COLOR_CLASS;
-
-  let hash = 0;
-  for (const character of normalized) {
-    hash = (hash * 31 + character.codePointAt(0)!) >>> 0;
-  }
-  return CLIENT_COLOR_CLASSES[hash % CLIENT_COLOR_CLASSES.length];
-}
-
 function PlanningPage() {
   const qc = useQueryClient();
   const planningQ = useQuery({
@@ -804,9 +773,8 @@ function YearView({
                 const inMonth = d.getMonth() === m;
                 const count = (byDate.get(iso) ?? []).length;
                 const dayItems = byDate.get(iso) ?? [];
-                const clientNames = Array.from(
-                  new Set(dayItems.map((item) => normalizeClientName(item.client_name) ?? "__unknown__"))
-                );
+                // Pontos na cor do status geral, a mesma usada em Dia, Semana e Mês.
+                const dayStatuses = distinctDayStatuses(dayItems);
                 const clientTitle = dayItems
                   .map((item) => item.client_name?.trim() || "Cliente não informado")
                   .filter((name, index, names) => names.indexOf(name) === index)
@@ -827,15 +795,10 @@ function YearView({
                     {d.getDate()}
                     {count > 0 && (
                       <span className="absolute bottom-0.5 left-0.5 flex max-w-[calc(100%-0.75rem)] gap-px">
-                        {clientNames.slice(0, 3).map((clientName) => (
+                        {dayStatuses.slice(0, 4).map((dayStatus) => (
                           <span
-                            key={clientName}
-                            className={cn(
-                              "h-1 w-1 rounded-full",
-                              clientName === "__unknown__"
-                                ? UNKNOWN_CLIENT_COLOR_CLASS
-                                : clientColorClass(clientName)
-                            )}
+                            key={dayStatus}
+                            className={cn("h-1 w-1 rounded-full", STATUS_DOT_CLASS[dayStatus])}
                           />
                         ))}
                       </span>
@@ -891,25 +854,17 @@ function CompactCard({
   const status = normalizePlanningStatus(project.planning_status);
   const hasDetail = !!(project.detail && project.detail.trim());
   const clientName = project.client_name?.trim() || "Cliente não informado";
-  const clientIsIdentified = !!normalizeClientName(project.client_name);
   return (
     <div
       onClick={onClick}
       className={cn(
-        "relative overflow-hidden rounded-md border px-2 py-1 cursor-pointer hover:shadow-sm transition-shadow",
+        "rounded-md border px-2 py-1 cursor-pointer hover:shadow-sm transition-shadow",
         STATUS_CARD_CLASS[status],
         dragging && "shadow-lg opacity-90",
         compact ? "text-[10.5px] leading-tight" : "text-xs"
       )}
       title={`${project.project_name} · ${clientName}`}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-y-0 left-0 w-1",
-          clientIsIdentified ? clientColorClass(project.client_name) : UNKNOWN_CLIENT_COLOR_CLASS
-        )}
-      />
       <div className="min-w-0">
         <div className="flex items-center gap-1">
           <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", STATUS_DOT_CLASS[status])} />
