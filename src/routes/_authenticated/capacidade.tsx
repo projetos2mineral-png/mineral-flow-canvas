@@ -27,8 +27,6 @@ import {
   collectMonths,
   fetchAllCapacities,
   formatHours,
-  CAPACITY_STATUS_CLASS,
-  CAPACITY_STATUS_LABEL,
   type CapacityRow,
 } from "@/lib/capacity-overview";
 import { monthlyLaneTitle } from "@/lib/dashboard";
@@ -319,62 +317,32 @@ function CapacityPage() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[560px] table-fixed text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                <th className="px-4 py-2 text-left font-medium">Colaborador</th>
-                <th className="px-4 py-2 text-right font-medium">Disponíveis</th>
-                <th className="px-4 py-2 text-right font-medium">Planejadas</th>
-                <th className="px-4 py-2 text-right font-medium">Trabalhadas</th>
-                <th className="px-4 py-2 text-left font-medium w-[220px]">Ocupação</th>
-                <th className="px-4 py-2 text-left font-medium">Indicador</th>
+                <th scope="col" className="w-[30%] px-4 py-2 text-left text-[11px] font-medium">COLABORADOR</th>
+                <th scope="col" className="w-[35%] px-4 py-2 text-right text-[11px] font-medium">REALIZADO</th>
+                <th scope="col" className="w-[35%] px-4 py-2 text-right text-[11px] font-medium">PLANEJADO</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={3} className="px-4 py-8 text-center text-muted-foreground">
                     Nenhum colaborador para os filtros selecionados.
                   </td>
                 </tr>
               ) : (
                 rows.map((r) => (
                   <tr key={r.userName} className="border-t border-border">
-                    <td className="px-4 py-2 font-medium text-foreground">{r.userName}</td>
+                    <th scope="row" className="px-4 py-2 text-left font-medium text-foreground break-words">{r.userName}</th>
                     <td className="px-4 py-2 text-right">
-                      {r.availableHours > 0 ? formatHours(r.availableHours) : "—"}
+                      <CapacityHoursCell row={r} measure="worked" />
                     </td>
-                    <td className="px-4 py-2 text-right">{formatHours(r.estimatedHours)}</td>
                     <td className="px-4 py-2 text-right">
-                      {r.workedDays > 0 ? (
-                        formatHours(r.workedHours)
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2">
-                      {r.occupancy === null ? (
-                        <span className="text-muted-foreground">—</span>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <Progress value={Math.min(100, r.occupancy)} className="h-2 flex-1" />
-                          <span className="tabular-nums text-xs text-muted-foreground w-10 text-right">
-                            {r.occupancy.toFixed(0)}%
-                          </span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-2">
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
-                          CAPACITY_STATUS_CLASS[r.status]
-                        )}
-                      >
-                        {CAPACITY_STATUS_LABEL[r.status]}
-                      </span>
+                      <CapacityHoursCell row={r} measure="planned" />
                     </td>
                   </tr>
                 ))
@@ -390,6 +358,53 @@ function CapacityPage() {
         demandas avulsas. Horas trabalhadas são importadas do relatório de horas do Runrun.it e não alteram
         a capacidade nem as horas planejadas.
       </p>
+    </div>
+  );
+}
+
+interface CapacityHoursCellProps {
+  row: CapacityRow;
+  measure: "worked" | "planned";
+}
+
+function CapacityHoursCell({ row: r, measure }: CapacityHoursCellProps) {
+  const planned = measure === "planned";
+  const hours = planned ? r.estimatedHours : r.workedHours;
+  const hasHours = planned || r.workedDays > 0;
+  const hasCapacity = Number.isFinite(r.availableHours) && r.availableHours > 0;
+  // Ratios are presentation-only: worked and planned remain independent.
+  const percent = hasCapacity
+    ? planned ? r.occupancy : (r.workedHours / r.availableHours) * 100
+    : null;
+  const overCapacity = planned && percent !== null && percent > 100;
+
+  return (
+    <div className="ml-auto max-w-[280px] space-y-1 tabular-nums">
+      <div className="text-base font-semibold leading-5 text-foreground">
+        {hasHours ? formatHours(hours) : <span className="text-muted-foreground">—</span>}
+      </div>
+      <div className="text-[11px] leading-4 text-muted-foreground">
+        de {formatHours(r.availableHours)} disponíveis
+      </div>
+      {hasCapacity && percent !== null ? (
+        <>
+          <Progress
+            value={Math.min(100, Math.max(0, percent))}
+            aria-label={`${planned ? "Planejado" : "Realizado"} de ${r.userName}`}
+            aria-valuetext={`${percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% da capacidade`}
+            className={cn(
+              "h-1 bg-muted",
+              overCapacity ? "[&>div]:bg-chart-3" : "[&>div]:bg-chart-4",
+            )}
+          />
+          <div className={cn("text-[11px] leading-4", overCapacity ? "text-chart-3" : "text-chart-4")}>
+            {percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%
+            {overCapacity && ` · ${(r.estimatedHours - r.availableHours).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h excedentes`}
+          </div>
+        </>
+      ) : (
+        <div className="text-[11px] leading-4 text-muted-foreground">Capacidade não cadastrada</div>
+      )}
     </div>
   );
 }
