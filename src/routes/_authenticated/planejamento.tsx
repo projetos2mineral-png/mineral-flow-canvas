@@ -73,6 +73,7 @@ import {
   type WeekLaneDay,
 } from "@/components/planning/WeekLanesView";
 import { ProjectSearchJump } from "@/components/planning/ProjectSearchJump";
+import { CalendarImportMenu } from "@/components/planning/CalendarImportMenu";
 import { DayFlowView } from "@/components/planning/DayFlowView";
 import { buildDayRange, expandRangeToInclude } from "@/lib/planning-day-range";
 import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
@@ -84,6 +85,10 @@ export const Route = createFileRoute("/_authenticated/planejamento")({
     meta: [
       { title: "Calendário · Central de Planejamento" },
       { name: "description", content: "Calendário mensal de projetos." },
+      { property: "og:title", content: "Calendário · Central de Planejamento" },
+      { property: "og:description", content: "Planejamento e acompanhamento dos projetos no Calendário do Mineral Flow." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: () => (
@@ -418,6 +423,7 @@ function PlanningPage() {
           {filtered.length} projetos
         </span>
         <div className="ml-auto flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1">
           <ProjectSearchJump
             value={search}
             onChange={setSearch}
@@ -425,6 +431,16 @@ function PlanningPage() {
             total={searchMatches.length}
             onPick={jumpToProject}
           />
+          <CalendarImportMenu onImported={(project) => {
+            setSearch("");
+            setSelectedClients(new Set());
+            setSelectedGroups(new Set());
+            setSelectedSubgroups(new Set());
+            setStatusFilter("__all__");
+            setView("dia");
+            jumpToProject(project);
+          }} />
+          </div>
           <CalendarMultiSelect label="Cliente" placeholder="Todos os clientes" options={clients} selected={selectedClients} onChange={setSelectedClients} />
           <CalendarMultiSelect label="Grupo" placeholder="Todos os grupos" options={groups} selected={selectedGroups} onChange={setSelectedGroups} />
           <CalendarMultiSelect label="Subgrupo" placeholder="Todos os subgrupos" options={subgroups} selected={selectedSubgroups} onChange={setSelectedSubgroups} />
