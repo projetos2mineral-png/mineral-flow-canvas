@@ -322,9 +322,9 @@ function CapacityPage() {
           <table className="w-full min-w-[560px] table-fixed text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                <th scope="col" className="w-[30%] px-4 py-2 text-left text-[11px] font-medium">COLABORADOR</th>
-                <th scope="col" className="w-[35%] px-4 py-2 text-right text-[11px] font-medium">REALIZADO</th>
-                <th scope="col" className="w-[35%] px-4 py-2 text-right text-[11px] font-medium">PLANEJADO</th>
+                <th scope="col" className="w-[30%] px-4 py-2 text-left text-[11px] font-semibold">COLABORADOR</th>
+                <th scope="col" className="w-[35%] px-4 py-2 text-right text-[11px] font-semibold">REALIZADO</th>
+                <th scope="col" className="w-[35%] px-4 py-2 text-right text-[11px] font-semibold">PLANEJADO</th>
               </tr>
             </thead>
             <tbody>
@@ -336,8 +336,15 @@ function CapacityPage() {
                 </tr>
               ) : (
                 rows.map((r) => (
-                  <tr key={r.userName} className="border-t border-border">
-                    <th scope="row" className="px-4 py-2 text-left font-medium text-foreground break-words">{r.userName}</th>
+                  <tr key={r.userName} className="border-t border-border align-middle">
+                    <th scope="row" className="px-4 py-2 text-left text-foreground break-words">
+                      <div className="text-[13px] font-medium leading-5">{r.userName}</div>
+                      <div className="text-[11px] font-normal leading-4 tabular-nums text-muted-foreground">
+                        {Number.isFinite(r.availableHours) && r.availableHours > 0
+                          ? `Capacidade: ${formatHours(r.availableHours)}`
+                          : "Capacidade não cadastrada"}
+                      </div>
+                    </th>
                     <td className="px-4 py-2 text-right">
                       <CapacityHoursCell row={r} measure="worked" />
                     </td>
@@ -380,30 +387,33 @@ function CapacityHoursCell({ row: r, measure }: CapacityHoursCellProps) {
 
   return (
     <div className="ml-auto max-w-[280px] space-y-1 tabular-nums">
-      <div className="text-base font-semibold leading-5 text-foreground">
-        {hasHours ? formatHours(hours) : <span className="text-muted-foreground">—</span>}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[15px] font-semibold leading-5 text-foreground">
+          {hasHours ? formatHours(hours) : <span className="text-muted-foreground">—</span>}
+        </span>
+        {hasCapacity && percent !== null && (
+          <span className={cn("text-[11px] font-medium leading-4", overCapacity ? "text-chart-3" : "text-chart-4")}>
+            {percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%
+          </span>
+        )}
       </div>
-      <div className="text-[11px] leading-4 text-muted-foreground">
-        de {formatHours(r.availableHours)} disponíveis
-      </div>
-      {hasCapacity && percent !== null ? (
+      {hasCapacity && percent !== null && (
         <>
           <Progress
             value={Math.min(100, Math.max(0, percent))}
             aria-label={`${planned ? "Planejado" : "Realizado"} de ${r.userName}`}
             aria-valuetext={`${percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% da capacidade`}
             className={cn(
-              "h-1 bg-muted",
+              "h-[5px] bg-muted",
               overCapacity ? "[&>div]:bg-chart-3" : "[&>div]:bg-chart-4",
             )}
           />
-          <div className={cn("text-[11px] leading-4", overCapacity ? "text-chart-3" : "text-chart-4")}>
-            {percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%
-            {overCapacity && ` · ${(r.estimatedHours - r.availableHours).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h excedentes`}
-          </div>
+          {overCapacity && (
+            <div className="text-left text-[11px] leading-4 text-chart-3">
+              +{(r.estimatedHours - r.availableHours).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h excedentes
+            </div>
+          )}
         </>
-      ) : (
-        <div className="text-[11px] leading-4 text-muted-foreground">Capacidade não cadastrada</div>
       )}
     </div>
   );
