@@ -66,11 +66,7 @@ import {
   type PlanningProject,
   type PlanningStatus,
 } from "@/lib/dashboard";
-import {
-  WeekLanesView,
-  type CalendarCardFocus,
-  type WeekLaneDay,
-} from "@/components/planning/WeekLanesView";
+import { type CalendarCardFocus } from "@/components/planning/WeekLanesView";
 import { ProjectSearchJump } from "@/components/planning/ProjectSearchJump";
 import { CalendarImportMenu } from "@/components/planning/CalendarImportMenu";
 import { DayFlowView } from "@/components/planning/DayFlowView";
@@ -296,20 +292,6 @@ function PlanningPage() {
   // Ações que afetam o Kanban de todos os responsáveis + resumo dos cards por projeto.
   const { actions: globalActions, summaries, applyStatusAllBoards } = useProjectGlobalActions();
 
-  const weekDays = useMemo<WeekLaneDay[]>(() => {
-    const start = startOfWeek(cursor);
-    const today = new Date();
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(start, i);
-      return {
-        iso: toISODate(d),
-        weekday: WEEKDAYS_SHORT[d.getDay()] ?? "",
-        dayOfMonth: d.getDate(),
-        isToday: sameDate(d, today),
-      };
-    });
-  }, [cursor]);
-
   const moveTo = async (project: PlanningProject, dateISO: string | null): Promise<boolean> => {
     try {
       await upsertPlanning({
@@ -522,15 +504,13 @@ function PlanningPage() {
               />
             )}
             {view === "semana" && (
-              <WeekLanesView
-                days={weekDays}
+              <MonthView
+                cursor={cursor}
                 byDate={byDate}
-                summaries={summaries}
-                actions={globalActions}
                 onOpen={setOpenProject}
                 onMove={moveTo}
-                onStatusChange={changeStatus}
-                onSendToDate={sendToDate}
+                onOpenDay={(iso) => setDayListDate(iso)}
+                weekOnly
                 focus={focus}
               />
             )}
@@ -541,6 +521,7 @@ function PlanningPage() {
                 onOpen={setOpenProject}
                 onMove={moveTo}
                 onOpenDay={(iso) => setDayListDate(iso)}
+                focus={focus}
               />
             )}
             {view === "ano" && (
@@ -629,26 +610,44 @@ function DragShell({
   );
 }
 
-// ---------- Month view ----------
+// ---------- Month view (e Semana: a mesma grade, recortada em 7 dias) ----------
 function MonthView({
   cursor,
   byDate,
   onOpen,
   onMove,
   onOpenDay,
+  weekOnly = false,
+  focus,
 }: {
   cursor: Date;
   byDate: Map<string, PlanningProject[]>;
   onOpen: (p: PlanningProject) => void;
   onMove: (p: PlanningProject, dateISO: string | null) => void;
   onOpenDay: (iso: string) => void;
+  /** Semana: só a linha de 7 dias do cursor, com todos os cards do dia visíveis. */
+  weekOnly?: boolean;
+  focus?: CalendarCardFocus | undefined;
 }) {
   const first = startOfMonth(cursor);
-  const gridStart = startOfWeek(first);
+  const gridStart = weekOnly ? startOfWeek(cursor) : startOfWeek(first);
   const last = endOfMonth(cursor);
-  const totalDays = Math.ceil((Math.floor((last.getTime() - gridStart.getTime()) / 86400000) + 1) / 7) * 7;
+  const totalDays = weekOnly
+    ? 7
+    : Math.ceil((Math.floor((last.getTime() - gridStart.getTime()) / 86400000) + 1) / 7) * 7;
   const cells = Array.from({ length: totalDays }, (_, i) => addDays(gridStart, i));
   const today = new Date();
+
+  // Sincroniza a rolagem (DOM) com o card pedido pela busca.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusId = focus?.projectId;
+  const focusSignal = focus?.signal;
+  useEffect(() => {
+    if (focusId === undefined) return;
+    rootRef.current
+      ?.querySelector<HTMLElement>(`[data-project-id="${focusId}"]`)
+      ?.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+  }, [focusId, focusSignal]);
 
   const allItems = useMemo(() => {
     const arr: PlanningProject[] = [];
@@ -656,9 +655,9 @@ function MonthView({
       arr.push(...(byDate.get(toISODate(d)) ?? []));
     }
     return arr;
-  }, [byDate, cursor]);
+  }, [byDate, cursor, weekOnly]);
 
-  const MAX_PER_DAY = 3;
+  const MAX_PER_DAY = weekOnly ? Number.POSITIVE_INFINITY : 3;
 
   return (
     <DragShell
@@ -668,7 +667,7 @@ function MonthView({
         if (proj) onMove(proj, dateISO);
       }}
     >
-      <div className="p-4">
+      <div ref={rootRef} className="p-4">
         <div className="grid grid-cols-7 gap-px bg-border rounded-md overflow-hidden">
           {WEEKDAYS_SHORT.map((w) => (
             <div key={w} className="bg-card text-[11px] uppercase tracking-wide text-muted-foreground px-2 py-1.5 text-center">
@@ -678,7 +677,7 @@ function MonthView({
           {cells.map((d) => {
             const iso = toISODate(d);
             const items = byDate.get(iso) ?? [];
-            const inMonth = d.getMonth() === cursor.getMonth();
+            const inMonth = weekOnly || d.getMonth() === cursor.getMonth();
             const isToday = sameDate(d, today);
             const visible = items.slice(0, MAX_PER_DAY);
             const extra = items.length - visible.length;
@@ -687,7 +686,8 @@ function MonthView({
                 key={iso}
                 dateISO={iso}
                 className={cn(
-                  "bg-card min-h-[120px] p-1.5",
+                  "bg-card p-1.5",
+                  weekOnly ? "min-h-[calc(100vh-17rem)]" : "min-h-[120px]",
                   !inMonth && "bg-muted/40 text-muted-foreground"
                 )}
               >
@@ -707,7 +707,14 @@ function MonthView({
                 <SortableContext items={visible.map((p) => `p:${p.runrunit_project_id}`)} strategy={verticalListSortingStrategy}>
                   <div className="space-y-1">
                     {visible.map((p) => (
-                      <DraggableCard key={p.runrunit_project_id} project={p} onClick={() => onOpen(p)} compact />
+                      <DraggableCard
+                        key={p.runrunit_project_id}
+                        project={p}
+                        onClick={() => onOpen(p)}
+                        compact={!weekOnly}
+                        roomy={weekOnly}
+                        highlighted={focusId === p.runrunit_project_id}
+                      />
                     ))}
                   </div>
                 </SortableContext>
@@ -844,11 +851,16 @@ function CompactCard({
   onClick,
   compact,
   dragging,
+  roomy,
+  highlighted,
 }: {
   project: PlanningProject;
   onClick: () => void;
   compact?: boolean;
   dragging?: boolean;
+  /** Título em até 2 linhas em vez de cortado, para onde há espaço (Semana, lista do dia). */
+  roomy?: boolean;
+  highlighted?: boolean;
 }) {
   const status = normalizePlanningStatus(project.planning_status);
   const hasDetail = !!(project.detail && project.detail.trim());
@@ -856,18 +868,25 @@ function CompactCard({
   return (
     <div
       onClick={onClick}
+      data-project-id={project.runrunit_project_id}
       className={cn(
         "rounded-md border px-2 py-1 cursor-pointer hover:shadow-sm transition-shadow",
         STATUS_CARD_CLASS[status],
         dragging && "shadow-lg opacity-90",
-        compact ? "text-[10.5px] leading-tight" : "text-xs"
+        highlighted && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+        compact ? "text-[10.5px] leading-tight" : "text-xs",
+        roomy && "py-1.5"
       )}
       title={`${project.project_name} · ${clientName}`}
     >
       <div className="min-w-0">
-        <div className="flex items-center gap-1">
-          <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", STATUS_DOT_CLASS[status])} />
-          <span className="font-medium truncate flex-1">{project.project_name}</span>
+        <div className={cn("flex gap-1", roomy ? "items-start" : "items-center")}>
+          <span
+            className={cn("h-1.5 w-1.5 rounded-full shrink-0", roomy && "mt-1.5", STATUS_DOT_CLASS[status])}
+          />
+          <span className={cn("font-medium flex-1 min-w-0", roomy ? "line-clamp-2 break-words" : "truncate")}>
+            {project.project_name}
+          </span>
           {hasDetail && <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />}
         </div>
         <div className="truncate text-[0.85em] text-muted-foreground">{clientName}</div>
@@ -880,10 +899,14 @@ function DraggableCard({
   project,
   onClick,
   compact,
+  roomy,
+  highlighted,
 }: {
   project: PlanningProject;
   onClick: () => void;
   compact?: boolean;
+  roomy?: boolean;
+  highlighted?: boolean;
 }) {
   const id = `p:${project.runrunit_project_id}`;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
@@ -894,7 +917,13 @@ function DraggableCard({
   };
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <CompactCard project={project} onClick={onClick} compact={compact} />
+      <CompactCard
+        project={project}
+        onClick={onClick}
+        highlighted={!!highlighted}
+        {...(compact !== undefined ? { compact } : {})}
+        {...(roomy !== undefined ? { roomy } : {})}
+      />
     </div>
   );
 }
@@ -1225,16 +1254,16 @@ function DayListDialog({
   const d = parseISO(dateISO);
   return (
     <Dialog open={!!dateISO} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="flex max-h-[90vh] w-[95vw] max-w-6xl flex-col">
         <DialogHeader>
           <DialogTitle>
             {d.getDate()} de {MONTH_NAMES[d.getMonth()]} de {d.getFullYear()}
           </DialogTitle>
           <DialogDescription>{items.length} projeto(s) planejado(s)</DialogDescription>
         </DialogHeader>
-        <div className="max-h-96 overflow-y-auto space-y-1.5">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((p) => (
-            <CompactCard key={p.runrunit_project_id} project={p} onClick={() => onOpen(p)} />
+            <CompactCard key={p.runrunit_project_id} project={p} onClick={() => onOpen(p)} roomy />
           ))}
         </div>
       </DialogContent>
