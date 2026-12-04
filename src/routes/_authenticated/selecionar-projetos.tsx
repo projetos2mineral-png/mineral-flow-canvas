@@ -36,6 +36,7 @@ import {
 import { DemandDialog } from "@/components/demands/DemandDialog";
 import { RecoverUnassignedDialog } from "@/components/projects/RecoverUnassignedDialog";
 import { exportProjectsToExcel } from "@/lib/export-projects";
+import { importPlanningProject } from "@/lib/import-planning-project";
 import { startBatchUpdate, runSingleSync, useBatchUpdate, BATCH_BLOCKED_TITLE, guardBatchConflict } from "@/lib/batch-update-store";
 import { SyncRunPanel } from "@/components/projects/SyncRunPanel";
 import { Input } from "@/components/ui/input";
@@ -183,13 +184,10 @@ function SelecionarProjetosPage() {
     }
     setImportLoading(true);
     try {
-      const r = await runSingleSync(idNum, qc);
-      if (!r) return;
-      if (!r.ok) throw new Error(r.error ?? "Falha");
-      toast.success(`Projeto ${idNum} sincronizado`);
+      const project = await importPlanningProject(importId, qc);
+      if (!project) return;
+      toast.success(`Projeto ${idNum} importado e exibido na Central de Planejamento`);
       setImportId("");
-      qc.invalidateQueries({ queryKey: ["runrunit_projects", sortAsc ? "asc" : "desc"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
       setIsImportModalOpen(false);
     } catch (e) {
       console.error("handleImportSingle error:", e);

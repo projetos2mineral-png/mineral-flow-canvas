@@ -13,7 +13,7 @@ vi.mock("@/lib/dashboard", () => ({ fetchPlanningProjects: mocks.fetchPlanningPr
 
 import { importPlanningProject } from "./import-planning-project";
 
-describe("importar projeto pelo Calendário", () => {
+describe("importar projeto pelo Calendário e Selecionar Projetos", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("ativa a exibição na Central depois de importar", async () => {
@@ -31,5 +31,21 @@ describe("importar projeto pelo Calendário", () => {
 
     await expect(importPlanningProject("123456", new QueryClient())).rejects.toThrow("Projeto não encontrado");
     expect(mocks.setProjectTracking).not.toHaveBeenCalled();
+  });
+
+  it("atualiza as consultas das duas telas e confirma a visibilidade", async () => {
+    mocks.runSingleSync.mockResolvedValue({ ok: true, error: null });
+    mocks.fetchPlanningProjects.mockResolvedValue([{ runrunit_project_id: 123456 }]);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await importPlanningProject("123456", queryClient);
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["runrunit_projects"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["planning", "projects"] });
+    expect(queryClient.getQueryData(["planning", "projects"])).toEqual([
+      { runrunit_project_id: 123456 },
+    ]);
   });
 });

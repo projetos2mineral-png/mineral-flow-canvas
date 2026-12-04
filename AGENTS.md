@@ -1,6 +1,6 @@
 # Project rules
 
-- Calendar imports reuse the existing single-project synchronization and tracking functions through `import-planning-project.ts`, and confirm visibility by reading the planning query before navigating. Why: importing explicitly enables display without changing refresh or allocation rules.
+- Calendar and project-selection imports reuse the existing single-project synchronization and tracking functions through `import-planning-project.ts`, and confirm visibility by reading the planning query before reporting success. Why: both entry points enable display consistently without changing refresh or allocation rules.
 
 - Actions that affect a project's cards on every assignee board (status, suspend, send to a lane) live in `src/lib/project-global-actions.ts`; Kanban and Calendar both call it. Why: one rule source, no drift between screens.
 - Calendar (`/planejamento`) UI pieces live in `src/components/planning/`; the route file only wires data and filters. Why: route files cannot export components and the page was growing past 1000 lines.
