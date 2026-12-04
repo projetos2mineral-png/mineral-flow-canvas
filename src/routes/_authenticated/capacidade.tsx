@@ -388,11 +388,17 @@ function CapacityHoursCell({ row: r, measure }: CapacityHoursCellProps) {
   return (
     <div className="ml-auto max-w-[280px] space-y-1 tabular-nums">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[15px] font-semibold leading-5 text-foreground">
+        <span
+          className="text-base font-semibold leading-5 text-foreground"
+          style={{ fontFamily: "'Inter', sans-serif" }}
+        >
           {hasHours ? formatHours(hours) : <span className="text-muted-foreground">—</span>}
         </span>
         {hasCapacity && percent !== null && (
-          <span className={cn("text-[11px] font-medium leading-4", overCapacity ? "text-chart-3" : "text-chart-4")}>
+          <span
+            className={cn("text-[11px] font-medium leading-4", overCapacity ? "text-chart-3" : "text-chart-4")}
+            style={{ fontFamily: "'Inter', sans-serif" }}
+          >
             {percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%
           </span>
         )}
@@ -409,7 +415,10 @@ function CapacityHoursCell({ row: r, measure }: CapacityHoursCellProps) {
             )}
           />
           {overCapacity && (
-            <div className="text-left text-[11px] leading-4 text-chart-3">
+            <div
+              className="text-left text-[11px] font-normal leading-4 text-chart-3"
+              style={{ fontFamily: "'Inter', sans-serif" }}
+            >
               +{(r.estimatedHours - r.availableHours).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h excedentes
             </div>
           )}
