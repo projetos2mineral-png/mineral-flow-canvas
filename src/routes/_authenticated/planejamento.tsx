@@ -72,6 +72,8 @@ import {
   type PlanningStatus,
 } from "@/lib/dashboard";
 import { WeekLanesView, type WeekLaneDay } from "@/components/planning/WeekLanesView";
+import { DayFlowView } from "@/components/planning/DayFlowView";
+import { buildDayRange } from "@/lib/planning-day-range";
 import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
 import { ProjectLinkedInfo } from "@/components/planning/ProjectLinkedInfo";
 import { RequireLevel } from "@/components/RequireLevel";
@@ -90,7 +92,12 @@ export const Route = createFileRoute("/_authenticated/planejamento")({
   ),
 });
 
-type ViewMode = "semana" | "mes" | "ano";
+type ViewMode = "dia" | "semana" | "mes" | "ano";
+
+// Visão "Dia": janela inicial em torno de hoje e passo de cada "carregar mais".
+const DAY_FLOW_BACK = 15;
+const DAY_FLOW_FORWARD = 60;
+const DAY_FLOW_STEP = 30;
 
 // Local-date helpers (avoid TZ issues)
 function toISODate(d: Date) {
@@ -259,12 +266,28 @@ function PlanningPage() {
     [filtered]
   );
 
+  // Visão "Dia": dias consecutivos em rolagem livre, ampliados sob demanda.
+  const [flowRange, setFlowRange] = useState({ back: DAY_FLOW_BACK, forward: DAY_FLOW_FORWARD });
+  const [todaySignal, setTodaySignal] = useState(0);
+  const flowDays = useMemo(
+    () => buildDayRange(new Date(), flowRange.back, flowRange.forward),
+    [flowRange],
+  );
+  const todayISO = toISODate(new Date());
+
   // Cards exibidos no período atual, na mesma ordem do calendário (dia a dia, por posição).
   const handleExportExcel = () => {
     let start: Date;
     let end: Date;
     let label: string;
-    if (view === "semana") {
+    if (view === "dia") {
+      const first = flowDays[0];
+      const last = flowDays[flowDays.length - 1];
+      if (!first || !last) return;
+      start = parseISO(first.iso);
+      end = parseISO(last.iso);
+      label = `dias ${first.iso} a ${last.iso}`;
+    } else if (view === "semana") {
       start = startOfWeek(cursor);
       end = addDays(start, 6);
       label = `semana ${toISODate(start)}`;
@@ -371,13 +394,14 @@ function PlanningPage() {
       <div className="px-6 py-2 border-b border-border bg-card/30 flex items-center gap-3">
         <Tabs value={view} onValueChange={(v) => setView(v as ViewMode)}>
           <TabsList>
+            <TabsTrigger value="dia">Dia</TabsTrigger>
             <TabsTrigger value="semana">Semana</TabsTrigger>
             <TabsTrigger value="mes">Mês</TabsTrigger>
             <TabsTrigger value="ano">Ano</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="flex items-center gap-1 ml-2">
-          <Button
+          {view !== "dia" && <Button
             size="icon"
             variant="ghost"
             className="h-8 w-8"
@@ -388,13 +412,14 @@ function PlanningPage() {
             }}
           >
             <ChevronLeft className="h-4 w-4" />
-          </Button>
+          </Button>}
           <Button size="sm" variant="outline" className="h-8" onClick={() => {
             const t = new Date();
             t.setHours(0, 0, 0, 0);
             setCursor(t);
+            if (view === "dia") setTodaySignal((n) => n + 1);
           }}>Hoje</Button>
-          <Button
+          {view !== "dia" && <Button
             size="icon"
             variant="ghost"
             className="h-8 w-8"
@@ -405,10 +430,12 @@ function PlanningPage() {
             }}
           >
             <ChevronRight className="h-4 w-4" />
-          </Button>
+          </Button>}
         </div>
         <div className="text-sm font-medium">
-          {view === "ano"
+          {view === "dia"
+            ? "Rolagem livre entre datas"
+            : view === "ano"
             ? cursor.getFullYear()
             : view === "mes"
             ? `${MONTH_NAMES[cursor.getMonth()]} ${cursor.getFullYear()}`
@@ -437,6 +464,20 @@ function PlanningPage() {
       {!planningQ.isLoading && (
         <div className="flex-1 min-h-0 flex">
           <div className="flex-1 min-h-0 overflow-auto">
+            {view === "dia" && (
+              <DayFlowView
+                days={flowDays}
+                byDate={byDate}
+                summaries={summaries}
+                actions={globalActions}
+                onOpen={setOpenProject}
+                onMove={moveTo}
+                todayISO={todayISO}
+                scrollToTodaySignal={todaySignal}
+                onLoadEarlier={() => setFlowRange((r) => ({ ...r, back: r.back + DAY_FLOW_STEP }))}
+                onLoadLater={() => setFlowRange((r) => ({ ...r, forward: r.forward + DAY_FLOW_STEP }))}
+              />
+            )}
             {view === "semana" && (
               <WeekLanesView
                 days={weekDays}
@@ -469,7 +510,7 @@ function PlanningPage() {
             )}
           </div>
           {/* Unscheduled panel */}
-          {(view === "semana" || view === "mes") && (
+          {(view === "dia" || view === "semana" || view === "mes") && (
             <UnscheduledPanel
               items={unscheduled}
               onOpen={setOpenProject}

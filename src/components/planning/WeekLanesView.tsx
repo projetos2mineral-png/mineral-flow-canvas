@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -23,6 +23,8 @@ export interface WeekLaneDay {
   weekday: string;
   dayOfMonth: number;
   isToday: boolean;
+  /** Quando presente, um separador de mês é exibido antes da raia (visão diária contínua). */
+  monthLabel?: string;
 }
 
 export interface WeekLanesViewProps {
@@ -32,6 +34,9 @@ export interface WeekLanesViewProps {
   actions: ProjectGlobalActions;
   onOpen: (project: PlanningProject) => void;
   onMove: (project: PlanningProject, dateISO: string) => void;
+  /** Conteúdo opcional antes/depois das raias (ex.: carregar mais dias). */
+  before?: ReactNode;
+  after?: ReactNode;
 }
 
 const cardId = (project: PlanningProject) => `p:${project.runrunit_project_id}`;
@@ -82,9 +87,11 @@ function DayLane({
   return (
     <section
       ref={setNodeRef}
+      data-day={day.iso}
       aria-label={`${day.weekday} ${day.dayOfMonth}`}
       className={cn(
-        "flex flex-col rounded-[10px] border border-border bg-card transition-colors md:flex-row",
+        "flex scroll-mt-10 flex-col rounded-[10px] border border-border bg-card transition-colors md:flex-row",
+        day.isToday && "border-primary/60",
         isOver && "ring-2 ring-primary/60",
       )}
     >
@@ -138,6 +145,8 @@ export function WeekLanesView({
   actions,
   onOpen,
   onMove,
+  before,
+  after,
 }: WeekLanesViewProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -165,16 +174,24 @@ export function WeekLanesView({
       onDragEnd={handleDragEnd}
     >
       <div className="flex flex-col gap-2 p-4">
+        {before}
         {days.map((day) => (
-          <DayLane
-            key={day.iso}
-            day={day}
-            items={byDate.get(day.iso) ?? []}
-            summaries={summaries}
-            actions={actions}
-            onOpen={onOpen}
-          />
+          <Fragment key={day.iso}>
+            {day.monthLabel ? (
+              <h2 className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {day.monthLabel}
+              </h2>
+            ) : null}
+            <DayLane
+              day={day}
+              items={byDate.get(day.iso) ?? []}
+              summaries={summaries}
+              actions={actions}
+              onOpen={onOpen}
+            />
+          </Fragment>
         ))}
+        {after}
       </div>
       <DragOverlay>
         {active ? (
