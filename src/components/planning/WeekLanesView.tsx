@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -27,6 +27,12 @@ export interface WeekLaneDay {
   monthLabel?: string;
 }
 
+export interface CalendarCardFocus {
+  projectId: number;
+  /** Muda a cada pedido, para rolar de novo até o mesmo card. */
+  signal: number;
+}
+
 export interface WeekLanesViewProps {
   days: WeekLaneDay[];
   byDate: Map<string, PlanningProject[]>;
@@ -36,6 +42,10 @@ export interface WeekLanesViewProps {
   onMove: (project: PlanningProject, dateISO: string) => void;
   /** Troca só o status geral do Calendário (não toca no Kanban). */
   onStatusChange: (project: PlanningProject, status: PlanningStatus) => void;
+  /** "Enviar para data" do menu ⋮; `null` volta a seguir a data do Runrun.it. */
+  onSendToDate?: (project: PlanningProject, dateISO: string | null) => void;
+  /** Card que a busca pediu para mostrar: rola até ele e o destaca. */
+  focus?: CalendarCardFocus | undefined;
   /** Conteúdo opcional antes/depois das raias (ex.: carregar mais dias). */
   before?: ReactNode;
   after?: ReactNode;
@@ -49,12 +59,16 @@ function DraggableCard({
   actions,
   onOpen,
   onStatusChange,
+  onSendToDate,
+  highlighted,
 }: {
   project: PlanningProject;
   summary: ProjectCardSummary | undefined;
   actions: ProjectGlobalActions;
   onOpen: (project: PlanningProject) => void;
   onStatusChange: (project: PlanningProject, status: PlanningStatus) => void;
+  onSendToDate: WeekLanesViewProps["onSendToDate"];
+  highlighted: boolean;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: cardId(project) });
   return (
@@ -62,6 +76,7 @@ function DraggableCard({
       ref={setNodeRef}
       {...attributes}
       {...listeners}
+      data-project-id={project.runrunit_project_id}
       className={cn("shrink-0 cursor-grab list-none", isDragging && "opacity-40")}
     >
       <CalendarLargeCard
@@ -69,7 +84,14 @@ function DraggableCard({
         summary={summary}
         onOpen={onOpen}
         onStatusChange={onStatusChange}
-        menu={<ProjectGlobalActionsMenu project={project} actions={actions} />}
+        highlighted={highlighted}
+        menu={
+          <ProjectGlobalActionsMenu
+            project={project}
+            actions={actions}
+            {...(onSendToDate ? { onSendToDate } : {})}
+          />
+        }
       />
     </li>
   );
@@ -82,6 +104,8 @@ function DayLane({
   actions,
   onOpen,
   onStatusChange,
+  onSendToDate,
+  focusedProjectId,
 }: {
   day: WeekLaneDay;
   items: PlanningProject[];
@@ -89,6 +113,8 @@ function DayLane({
   actions: ProjectGlobalActions;
   onOpen: (project: PlanningProject) => void;
   onStatusChange: (project: PlanningProject, status: PlanningStatus) => void;
+  onSendToDate: WeekLanesViewProps["onSendToDate"];
+  focusedProjectId: number | undefined;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `d:${day.iso}` });
   return (
@@ -136,6 +162,8 @@ function DayLane({
                 actions={actions}
                 onOpen={onOpen}
                 onStatusChange={onStatusChange}
+                onSendToDate={onSendToDate}
+                highlighted={focusedProjectId === p.runrunit_project_id}
               />
             ))}
           </ul>
@@ -154,9 +182,21 @@ export function WeekLanesView({
   onOpen,
   onMove,
   onStatusChange,
+  onSendToDate,
+  focus,
   before,
   after,
 }: WeekLanesViewProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusId = focus?.projectId;
+  const focusSignal = focus?.signal;
+  // Sincroniza a rolagem (DOM) com o card pedido pela busca.
+  useEffect(() => {
+    if (focusId === undefined) return;
+    rootRef.current
+      ?.querySelector<HTMLElement>(`[data-project-id="${focusId}"]`)
+      ?.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+  }, [focusId, focusSignal]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const [activeId, setActiveId] = useState<string | null>(null);
   const weekItems = useMemo(() => days.flatMap((d) => byDate.get(d.iso) ?? []), [days, byDate]);
@@ -182,7 +222,7 @@ export function WeekLanesView({
       onDragCancel={() => setActiveId(null)}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex flex-col gap-2 p-4">
+      <div ref={rootRef} className="flex flex-col gap-2 p-4">
         {before}
         {days.map((day) => (
           <Fragment key={day.iso}>
@@ -198,6 +238,8 @@ export function WeekLanesView({
               actions={actions}
               onOpen={onOpen}
               onStatusChange={onStatusChange}
+              onSendToDate={onSendToDate}
+              focusedProjectId={focusId}
             />
           </Fragment>
         ))}

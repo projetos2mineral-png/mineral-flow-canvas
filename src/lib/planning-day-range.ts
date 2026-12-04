@@ -48,3 +48,29 @@ export function buildDayRange(today: Date, daysBack: number, daysForward: number
   }
   return days;
 }
+
+export interface DayFlowRange {
+  back: number;
+  forward: number;
+}
+
+/** Folga de dias carregada além da data procurada, para o card não ficar na borda da lista. */
+const RANGE_MARGIN_DAYS = 7;
+
+/**
+ * Amplia a janela da visão "Dia" até incluir `targetISO` (yyyy-mm-dd). Nunca encolhe;
+ * devolve o mesmo objeto quando a data já está dentro da janela ou é inválida.
+ */
+export function expandRangeToInclude(
+  range: DayFlowRange,
+  today: Date,
+  targetISO: string,
+): DayFlowRange {
+  const [y, m, d] = targetISO.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return range;
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const offset = Math.round((Date.UTC(y, m - 1, d) - base) / 86_400_000);
+  if (offset < -range.back) return { ...range, back: -offset + RANGE_MARGIN_DAYS };
+  if (offset > range.forward) return { ...range, forward: offset + RANGE_MARGIN_DAYS };
+  return range;
+}

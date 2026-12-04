@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -23,7 +23,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Search,
   CalendarDays,
   FileText,
   Download,
@@ -32,7 +31,6 @@ import {
 } from "lucide-react";
 import { exportCalendarCardsToExcel } from "@/lib/export-projects";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -57,7 +55,6 @@ import { cn } from "@/lib/utils";
 import {
   fetchPlanningProjects,
   upsertPlanning,
-  clearPlanningDate,
   planningEffectiveDate,
   PLANNING_STATUSES,
   DEFAULT_PLANNING_STATUS,
@@ -70,9 +67,14 @@ import {
   type PlanningProject,
   type PlanningStatus,
 } from "@/lib/dashboard";
-import { WeekLanesView, type WeekLaneDay } from "@/components/planning/WeekLanesView";
+import {
+  WeekLanesView,
+  type CalendarCardFocus,
+  type WeekLaneDay,
+} from "@/components/planning/WeekLanesView";
+import { ProjectSearchJump } from "@/components/planning/ProjectSearchJump";
 import { DayFlowView } from "@/components/planning/DayFlowView";
-import { buildDayRange } from "@/lib/planning-day-range";
+import { buildDayRange, expandRangeToInclude } from "@/lib/planning-day-range";
 import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
 import { ProjectLinkedInfo } from "@/components/planning/ProjectLinkedInfo";
 import { RequireLevel } from "@/components/RequireLevel";
@@ -335,7 +337,7 @@ function PlanningPage() {
     });
   }, [cursor]);
 
-  const moveTo = async (project: PlanningProject, dateISO: string | null) => {
+  const moveTo = async (project: PlanningProject, dateISO: string | null): Promise<boolean> => {
     try {
       await upsertPlanning({
         planning_id: project.planning_id ?? undefined,
@@ -344,9 +346,41 @@ function PlanningPage() {
         position: 0,
       });
       qc.invalidateQueries({ queryKey: ["planning", "projects"] });
+      return true;
     } catch (e) {
       toast.error("Falha ao mover: " + (e as Error).message);
+      return false;
     }
+  };
+
+  // "Enviar para data" do menu ⋮: muda só a data do projeto no Calendário.
+  const sendToDate = async (project: PlanningProject, dateISO: string | null) => {
+    if (!(await moveTo(project, dateISO))) return;
+    toast.success(
+      dateISO
+        ? `Enviado para ${parseISO(dateISO).toLocaleDateString("pt-BR")}`
+        : "Voltou a usar a data do Runrun.it",
+    );
+  };
+
+  // Busca: leva o Calendário até o dia em que o projeto está alocado e destaca o card.
+  const [focus, setFocus] = useState<CalendarCardFocus | undefined>(undefined);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchMatches = search.trim() ? filtered : [];
+  const jumpToProject = (project: PlanningProject) => {
+    const eff = planningEffectiveDate(project);
+    if (!eff) {
+      toast.info("Este projeto está sem data no Calendário.");
+      return;
+    }
+    const iso = eff.slice(0, 10);
+    setCursor(parseISO(iso));
+    // A visão anual não mostra cards: abre o mês do projeto.
+    if (view === "ano") setView("mes");
+    setFlowRange((r) => expandRangeToInclude(r, new Date(), iso));
+    setFocus((f) => ({ projectId: project.runrunit_project_id, signal: (f?.signal ?? 0) + 1 }));
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => setFocus(undefined), 4000);
   };
 
   // Status geral do Calendário, trocado direto no card: não toca no Kanban.
@@ -384,15 +418,13 @@ function PlanningPage() {
           {filtered.length} projetos
         </span>
         <div className="ml-auto flex items-center gap-2 flex-wrap">
-          <div className="relative">
-            <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar projeto…"
-              className="pl-8 h-9 w-56"
-            />
-          </div>
+          <ProjectSearchJump
+            value={search}
+            onChange={setSearch}
+            results={searchMatches.slice(0, 8)}
+            total={searchMatches.length}
+            onPick={jumpToProject}
+          />
           <CalendarMultiSelect label="Cliente" placeholder="Todos os clientes" options={clients} selected={selectedClients} onChange={setSelectedClients} />
           <CalendarMultiSelect label="Grupo" placeholder="Todos os grupos" options={groups} selected={selectedGroups} onChange={setSelectedGroups} />
           <CalendarMultiSelect label="Subgrupo" placeholder="Todos os subgrupos" options={subgroups} selected={selectedSubgroups} onChange={setSelectedSubgroups} />
@@ -497,6 +529,8 @@ function PlanningPage() {
                 onOpen={setOpenProject}
                 onMove={moveTo}
                 onStatusChange={changeStatus}
+                onSendToDate={sendToDate}
+                focus={focus}
                 todayISO={todayISO}
                 scrollToTodaySignal={todaySignal}
                 onLoadEarlier={() => setFlowRange((r) => ({ ...r, back: r.back + DAY_FLOW_STEP }))}
@@ -512,6 +546,8 @@ function PlanningPage() {
                 onOpen={setOpenProject}
                 onMove={moveTo}
                 onStatusChange={changeStatus}
+                onSendToDate={sendToDate}
+                focus={focus}
               />
             )}
             {view === "mes" && (
@@ -995,14 +1031,12 @@ function ProjectModal({
   // Replicação opcional do status para o Kanban de todos os responsáveis.
   const [replicate, setReplicate] = useState(false);
   const [kanbanStatus, setKanbanStatus] = useState<CardStatus>("em andamento");
-  const [dateStr, setDateStr] = useState<string>("");
   const [status, setStatus] = useState<PlanningStatus>(DEFAULT_PLANNING_STATUS);
   const [detail, setDetail] = useState<string>("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!project) return;
-    setDateStr(project.planning_date ?? "");
     setStatus(normalizePlanningStatus(project.planning_status));
     setDetail(project.detail ?? "");
     setReplicate(false);
@@ -1017,7 +1051,6 @@ function ProjectModal({
       await upsertPlanning({
         planning_id: project.planning_id ?? undefined,
         runrunit_project_id: project.runrunit_project_id,
-        planning_date: dateStr || null,
         planning_status: status,
         detail: detail || null,
       });
@@ -1040,32 +1073,13 @@ function ProjectModal({
     }
   };
 
-  const useRunrunDate = async () => {
-    if (!project.planning_id) {
-      setDateStr("");
-      toast.info("Este projeto ainda não tem data manual salva.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await clearPlanningDate(project.planning_id);
-      toast.success("Voltou a usar a data do Runrun.it");
-      onSaved();
-      onClose();
-    } catch (e) {
-      toast.error("Falha: " + (e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <Dialog open={!!project} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="leading-snug">{project.project_name}</DialogTitle>
           <DialogDescription>
-            Dados do Runrun.it são somente leitura. A data, status e detalhes são internos.
+            Dados do Runrun.it são somente leitura. O status e os detalhes são internos; a data é alterada pelo menu ⋮ do card.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
@@ -1087,14 +1101,7 @@ function ProjectModal({
             projectId={project.runrunit_project_id}
             boardAssignees={boardAssignees}
           />
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Data manual (opcional)
-              </label>
-              <Input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} className="mt-1" />
-            </div>
-            <div>
+          <div>
               <label className="text-xs font-medium text-muted-foreground">Status geral do projeto</label>
               <Select
                 value={status}
@@ -1118,7 +1125,6 @@ function ProjectModal({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
           </div>
           <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
             <div className="flex items-start gap-2">
@@ -1177,15 +1183,6 @@ function ProjectModal({
           </div>
         </div>
         <DialogFooter>
-          <Button
-            variant="ghost"
-            className="mr-auto text-xs text-muted-foreground hover:text-foreground"
-            onClick={useRunrunDate}
-            disabled={saving}
-            title="Descartar data manual e voltar a seguir a data desejada do Runrun.it"
-          >
-            Usar data do Runrun.it
-          </Button>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button onClick={save} disabled={saving}>Salvar</Button>
         </DialogFooter>

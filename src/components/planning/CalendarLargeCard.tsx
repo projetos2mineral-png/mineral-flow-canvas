@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Building2, CalendarDays, Clock, FileText, Users } from "lucide-react";
+import { Building2, CalendarDays, FileText, Users } from "lucide-react";
 import {
   STATUS_CARD_CLASS,
   STATUS_DOT_CLASS,
@@ -9,7 +9,6 @@ import {
   type PlanningStatus,
 } from "@/lib/dashboard";
 import { StatusSelect } from "@/components/dashboard/CardStatusSelect";
-import { formatHoursCompact } from "@/lib/kanban-capacity";
 import type { ProjectCardSummary } from "@/lib/project-global-actions";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +17,8 @@ export interface CalendarLargeCardProps {
   summary?: ProjectCardSummary | undefined;
   onOpen: (project: PlanningProject) => void;
   dragging?: boolean;
+  /** Destaque temporário quando a busca leva até este card. */
+  highlighted?: boolean;
   /** Menu de ações (⋮), posicionado no canto superior direito. */
   menu?: ReactNode;
   /** Troca só o status geral do Calendário; sem ele o status aparece como texto. */
@@ -35,6 +36,7 @@ export function CalendarLargeCard({
   summary,
   onOpen,
   dragging,
+  highlighted,
   menu,
   onStatusChange,
 }: CalendarLargeCardProps) {
@@ -47,6 +49,7 @@ export function CalendarLargeCard({
         "relative flex h-[176px] w-[220px] shrink-0 flex-col justify-between overflow-hidden rounded-[8px] border p-2.5 shadow-sm",
         STATUS_CARD_CLASS[planningStatus],
         dragging && "shadow-lg",
+        highlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background",
       )}
     >
       {menu && <div className="absolute right-1.5 top-1.5">{menu}</div>}
@@ -80,12 +83,6 @@ export function CalendarLargeCard({
           )}
         </div>
         <div className="flex items-center gap-3 text-[11px] leading-4 text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <Clock className="h-3 w-3 shrink-0 opacity-60" />
-            <span className="tabular-nums">
-              {summary?.hours != null ? formatHoursCompact(summary.hours) : "—"}
-            </span>
-          </span>
           {assigneeCount > 0 && (
             <span className="inline-flex items-center gap-1" title={summary?.assignees.join(", ")}>
               <Users className="h-3 w-3 shrink-0 opacity-60" />
