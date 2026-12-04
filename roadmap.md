@@ -1,4 +1,6 @@
 # Tarefas
+- [x] Adicionar busca e seleção múltipla aos quatro filtros do Calendário: 7 testes passaram e compilação automática sem erros.
+- [ ] Conferir os filtros na tela autenticada — bloqueado por sessão indisponível; acesso redireciona ao login.
 - [x] Destacar o mês do Calendário em vermelho e mover a contagem para tooltip da fila.
 - [x] Abrir Capacidade no mês atual, mantendo a troca manual de período.
 - [x] Validar o mês inicial e as datas do Calendário: 9 testes passaram, compilação automática sem erros.

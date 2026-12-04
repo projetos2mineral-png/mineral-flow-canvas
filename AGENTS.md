@@ -1,5 +1,7 @@
 # Project rules
 
+- Calendar filters reuse `CalendarMultiSelect` and browser-safe `calendar-filters.ts` for searchable multi-selection. Why: one control and selection rule for client, group, subgroup and status.
+
 - Capacity initial periods use the browser-safe `capacity-period.ts` formatter and are included in the period options even without data. Why: entering the page always selects a valid current-month option without changing calculations.
 
 - Calendar and project-selection imports reuse the existing single-project synchronization and tracking functions through `import-planning-project.ts`, and confirm visibility by reading the planning query before reporting success. Why: both entry points enable display consistently without changing refresh or allocation rules.

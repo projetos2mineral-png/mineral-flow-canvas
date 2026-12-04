@@ -22,7 +22,6 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   CalendarDays,
   FileText,
   Download,
@@ -35,7 +34,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -75,6 +73,8 @@ import { distinctDayStatuses } from "@/lib/planning-day-status";
 import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalActions";
 import { ProjectLinkedInfo } from "@/components/planning/ProjectLinkedInfo";
 import { RequireLevel } from "@/components/RequireLevel";
+import { CalendarMultiSelect } from "@/components/planning/CalendarMultiSelect";
+import { matchesCalendarSelection } from "@/lib/calendar-filters";
 
 export const Route = createFileRoute("/_authenticated/planejamento")({
   head: () => ({
@@ -158,7 +158,7 @@ function PlanningPage() {
   const [selectedClients, setSelectedClients] = useState<Set<string>>(new Set());
   const [selectedGroups, setSelectedGroups] = useState<Set<string>>(new Set());
   const [selectedSubgroups, setSelectedSubgroups] = useState<Set<string>>(new Set());
-  const [statusFilter, setStatusFilter] = useState<string>("__all__");
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(new Set());
   const [view, setView] = useState<ViewMode>("mes");
   const [cursor, setCursor] = useState<Date>(() => {
     const t = new Date();
@@ -211,10 +211,10 @@ function PlanningPage() {
         const sg = (p as any).project_sub_group_name ?? "";
         if (!sg || !selectedSubgroups.has(sg)) return false;
       }
-      if (statusFilter !== "__all__" && normalizePlanningStatus(p.planning_status) !== statusFilter) return false;
+      if (!matchesCalendarSelection(normalizePlanningStatus(p.planning_status), selectedStatuses)) return false;
       return true;
     });
-  }, [all, search, selectedClients, selectedGroups, selectedSubgroups, statusFilter]);
+  }, [all, search, selectedClients, selectedGroups, selectedSubgroups, selectedStatuses]);
 
   // Index planned items by date
   const byDate = useMemo(() => {
@@ -386,7 +386,7 @@ function PlanningPage() {
             setSelectedClients(new Set());
             setSelectedGroups(new Set());
             setSelectedSubgroups(new Set());
-            setStatusFilter("__all__");
+            setSelectedStatuses(new Set());
             setView("dia");
             jumpToProject(project);
           }} />
@@ -394,17 +394,7 @@ function PlanningPage() {
           <CalendarMultiSelect label="Cliente" placeholder="Todos os clientes" options={clients} selected={selectedClients} onChange={setSelectedClients} />
           <CalendarMultiSelect label="Grupo" placeholder="Todos os grupos" options={groups} selected={selectedGroups} onChange={setSelectedGroups} />
           <CalendarMultiSelect label="Subgrupo" placeholder="Todos os subgrupos" options={subgroups} selected={selectedSubgroups} onChange={setSelectedSubgroups} />
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-9 w-44">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todos os status</SelectItem>
-              {PLANNING_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CalendarMultiSelect label="Status" placeholder="Todos os status" options={PLANNING_STATUSES} selected={selectedStatuses} onChange={setSelectedStatuses} getOptionLabel={(value) => STATUS_LABEL[normalizePlanningStatus(value)]} className="w-44" />
           <Button variant="outline" size="sm" className="h-9" onClick={handleExportExcel}>
             <Download className="h-4 w-4 mr-1.5" />
             Exportar Excel
@@ -1160,73 +1150,6 @@ function ProjectModal({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function CalendarMultiSelect({
-  label,
-  placeholder,
-  options,
-  selected,
-  onChange,
-}: {
-  label: string;
-  placeholder: string;
-  options: string[];
-  selected: Set<string>;
-  onChange: (s: Set<string>) => void;
-}) {
-  const toggle = (value: string, checked: boolean) => {
-    const next = new Set(selected);
-    if (checked) next.add(value);
-    else next.delete(value);
-    onChange(next);
-  };
-
-  const displayLabel =
-    selected.size === 0
-      ? placeholder
-      : selected.size === 1
-        ? Array.from(selected)[0]
-        : `${selected.size} selecionados`;
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" className="h-9 w-48 justify-between font-normal px-3">
-          <span className="truncate">{displayLabel}</span>
-          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[260px] p-0" align="start">
-        <div className="p-3 border-b border-border bg-muted/30 flex justify-between items-center">
-          <span className="text-xs font-medium">Filtrar por {label.toLowerCase()}</span>
-          {selected.size > 0 && (
-            <button onClick={() => onChange(new Set())} className="text-[10px] text-primary hover:underline">
-              Limpar
-            </button>
-          )}
-        </div>
-        <div className="max-h-[300px] overflow-y-auto p-2">
-          {options.length === 0 ? (
-            <div className="text-xs text-muted-foreground p-4 text-center">Nenhum {label.toLowerCase()} disponível</div>
-          ) : (
-            options.map((opt) => (
-              <div key={opt} className="flex items-center gap-2 py-1.5 hover:bg-accent/50 rounded px-2">
-                <Checkbox
-                  id={`calendar-${label}-${opt}`}
-                  checked={selected.has(opt)}
-                  onCheckedChange={(c) => toggle(opt, !!c)}
-                />
-                <label htmlFor={`calendar-${label}-${opt}`} className="text-xs cursor-pointer select-none flex-1 truncate">
-                  {opt}
-                </label>
-              </div>
-            ))
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
   );
 }
 
