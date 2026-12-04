@@ -32,6 +32,7 @@ import {
   type CapacityRow,
 } from "@/lib/capacity-overview";
 import { monthlyLaneTitle } from "@/lib/dashboard";
+import { fetchHiddenAssignees, isAssigneeHidden } from "@/lib/board-visibility";
 import { currentCapacityMonth } from "@/lib/capacity-period";
 import {
   aggregateWorkedHours,
@@ -76,6 +77,7 @@ function CapacityPage() {
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
 
+  const hiddenAssignees = useQuery({ queryKey: ["dashboard", "hidden-assignees"], queryFn: fetchHiddenAssignees, staleTime: 0 });
   const users = useQuery({ queryKey: ["dashboard", "users"], queryFn: fetchDashboardUsers });
   const projects = useQuery({ queryKey: ["dashboard", "projects"], queryFn: fetchDashboardProjects });
   const lanes = useQuery({ queryKey: ["dashboard", "lanes"], queryFn: fetchLanes });
@@ -120,8 +122,8 @@ function CapacityPage() {
   );
 
   const loading =
-    projects.isLoading || users.isLoading || lanes.isLoading || cards.isLoading || demands.isLoading || capacities.isLoading;
-  const error = projects.error || users.error || lanes.error || cards.error || demands.error || capacities.error;
+    hiddenAssignees.isLoading || projects.isLoading || users.isLoading || lanes.isLoading || cards.isLoading || demands.isLoading || capacities.isLoading;
+  const error = hiddenAssignees.error || projects.error || users.error || lanes.error || cards.error || demands.error || capacities.error;
 
   const people = useMemo(() => {
     const set = new Set<string>();
@@ -154,8 +156,10 @@ function CapacityPage() {
       }
     }
 
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [projects.data, cards.data, demands.data, users.data]);
+    return Array.from(set)
+      .filter((name) => !isAssigneeHidden(name, hiddenAssignees.data ?? new Set<string>()))
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [projects.data, cards.data, demands.data, users.data, hiddenAssignees.data]);
 
   const months = useMemo(() => {
     const demandMonths = (demands.data ?? [])
@@ -163,6 +167,8 @@ function CapacityPage() {
       .filter(Boolean);
     return collectMonths(lanes.data ?? [], capacities.data ?? [], [...demandMonths, initialMonth]);
   }, [lanes.data, capacities.data, demands.data, initialMonth]);
+
+  const visibleSelection = selectedPeople.filter((name) => people.includes(name));
 
   const rows = useMemo<CapacityRow[]>(() => {
     if (loading || error) return [];
@@ -176,8 +182,8 @@ function CapacityPage() {
       workedHours: workedByUser,
       months: month === ALL ? [] : [month],
     });
-    if (selectedPeople.length === 0) return all;
-    return all.filter((r) => selectedPeople.includes(r.userName));
+    if (visibleSelection.length === 0) return all;
+    return all.filter((r) => visibleSelection.includes(r.userName));
   }, [loading, error, people, users.data, lanes.data, cards.data, demands.data, capacities.data, workedByUser, month, selectedPeople]);
 
   if (loading) return <LoadingScreen label="Carregando capacidade…" />;
@@ -199,8 +205,8 @@ function CapacityPage() {
   const selectAll = () => setSelectedPeople([...people]);
   const clearAll = () => setSelectedPeople([]);
 
-  const allSelected = selectedPeople.length === people.length;
-  const noneSelected = selectedPeople.length === 0;
+  const allSelected = visibleSelection.length === people.length;
+  const noneSelected = visibleSelection.length === 0;
 
   return (
     <div className="p-6 space-y-6">
@@ -237,7 +243,7 @@ function CapacityPage() {
                     ? "Todos os colaboradores"
                     : allSelected
                     ? "Todos os colaboradores"
-                    : `${selectedPeople.length} selecionado(s)`}
+                    : `${visibleSelection.length} selecionado(s)`}
                 </span>
                 <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
               </Button>

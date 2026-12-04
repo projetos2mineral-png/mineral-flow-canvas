@@ -7,6 +7,7 @@ import {
   CircleDot,
   MoreVertical,
   PauseCircle,
+  Clock,
 } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -27,6 +28,7 @@ import {
   STATUS_LABEL,
   type PlanningProject,
 } from "@/lib/dashboard";
+import { WAITING_POSITION } from "@/lib/planning-allocation";
 import { toLocalISODate } from "@/lib/planning-day-range";
 import { cn } from "@/lib/utils";
 import type { ProjectGlobalActions } from "./useProjectGlobalActions";
@@ -36,6 +38,7 @@ export interface ProjectGlobalActionsMenuProps {
   actions: ProjectGlobalActions;
   /** Muda a data do projeto no Calendário; `null` volta a seguir a data do Runrun.it. */
   onSendToDate?: (project: PlanningProject, dateISO: string | null) => void;
+  onSendToWaiting?: (project: PlanningProject) => void;
   className?: string;
 }
 
@@ -50,6 +53,7 @@ export function ProjectGlobalActionsMenu({
   project,
   actions,
   onSendToDate,
+  onSendToWaiting,
   className,
 }: ProjectGlobalActionsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -95,7 +99,7 @@ export function ProjectGlobalActionsMenu({
                     }}
                     className="pointer-events-auto p-3"
                   />
-                  {project.planning_date && (
+                  {(project.planning_date || project.position === WAITING_POSITION) && (
                     <button
                       type="button"
                       onClick={() => sendToDate(null)}
@@ -109,6 +113,11 @@ export function ProjectGlobalActionsMenu({
             </DropdownMenuSub>
             <DropdownMenuSeparator />
           </>
+        )}
+        {onSendToWaiting && (
+          <DropdownMenuItem onSelect={() => onSendToWaiting(project)}>
+            <Clock className="mr-2 h-4 w-4" /> Mover para Aguardando
+          </DropdownMenuItem>
         )}
         <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
           Todos os quadros do Kanban

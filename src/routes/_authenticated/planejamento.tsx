@@ -7,7 +7,7 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  closestCorners,
+  pointerWithin,
   DragOverlay,
   useDroppable,
   type DragEndEvent,
@@ -22,7 +22,6 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronLeft,
   ChevronRight,
-  CalendarDays,
   FileText,
   Download,
   PanelRightClose,
@@ -74,6 +73,7 @@ import { useProjectGlobalActions } from "@/components/planning/useProjectGlobalA
 import { ProjectLinkedInfo } from "@/components/planning/ProjectLinkedInfo";
 import { RequireLevel } from "@/components/RequireLevel";
 import { CalendarMultiSelect } from "@/components/planning/CalendarMultiSelect";
+import { planningAllocationPatch, planningDropTarget } from "@/lib/planning-allocation";
 import { matchesCalendarSelection } from "@/lib/calendar-filters";
 
 export const Route = createFileRoute("/_authenticated/planejamento")({
@@ -292,21 +292,29 @@ function PlanningPage() {
   // Ações que afetam o Kanban de todos os responsáveis + resumo dos cards por projeto.
   const { actions: globalActions, summaries, applyStatusAllBoards } = useProjectGlobalActions();
 
-  const moveTo = async (project: PlanningProject, dateISO: string | null): Promise<boolean> => {
+  const moveTo = async (project: PlanningProject, dateISO: string | null, waiting = false): Promise<boolean> => {
     try {
       await upsertPlanning({
         planning_id: project.planning_id ?? undefined,
         runrunit_project_id: project.runrunit_project_id,
-        planning_date: dateISO,
-        position: 0,
+        ...planningAllocationPatch(dateISO, waiting),
       });
-      qc.invalidateQueries({ queryKey: ["planning", "projects"] });
+      await qc.invalidateQueries({ queryKey: ["planning", "projects"] });
+      const refreshed = await qc.fetchQuery({ queryKey: ["planning", "projects"], queryFn: fetchPlanningProjects });
+      const saved = refreshed.find((item) => item.runrunit_project_id === project.runrunit_project_id);
+      const expected = waiting ? null : (dateISO ?? project.desired_delivery_date ?? null);
+      if (!saved || planningEffectiveDate(saved) !== expected) {
+        throw new Error("A movimentação não foi confirmada. Atualize e tente novamente.");
+      }
       return true;
     } catch (e) {
       toast.error("Falha ao mover: " + (e as Error).message);
       return false;
     }
   };
+
+  const moveByDrag = (project: PlanningProject, dateISO: string | null) => moveTo(project, dateISO, dateISO === null);
+  const moveToWaiting = (project: PlanningProject) => moveTo(project, null, true);
 
   // "Enviar para data" do menu ⋮: muda só a data do projeto no Calendário.
   const sendToDate = async (project: PlanningProject, dateISO: string | null) => {
@@ -325,7 +333,7 @@ function PlanningPage() {
   const jumpToProject = (project: PlanningProject) => {
     const eff = planningEffectiveDate(project);
     if (!eff) {
-      toast.info("Este projeto está sem data no Calendário.");
+      toast.info("Este projeto está em Aguardando.");
       return;
     }
     const iso = eff.slice(0, 10);
@@ -367,8 +375,6 @@ function PlanningPage() {
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
       {/* Header */}
       <div className="px-6 py-4 border-b border-border bg-card/40 flex items-center gap-3 flex-wrap">
-        <CalendarDays className="h-5 w-5 text-primary" />
-        <h1 className="text-2xl font-semibold tracking-tight">Calendário</h1>
         <span className="text-sm text-muted-foreground">
           {filtered.length} projetos
         </span>
@@ -459,7 +465,7 @@ function PlanningPage() {
         </div>
         {unscheduled.length > 0 && (
           <span className="ml-auto text-xs text-muted-foreground">
-            {unscheduled.length} sem data
+            {unscheduled.length} aguardando
           </span>
         )}
       </div>
@@ -474,6 +480,10 @@ function PlanningPage() {
       )}
 
       {!planningQ.isLoading && (
+        <DragShell items={filtered} onDropProject={(id, dateISO) => {
+          const project = filtered.find((item) => item.runrunit_project_id === id);
+          if (project && planningEffectiveDate(project)?.slice(0, 10) !== dateISO) void moveByDrag(project, dateISO);
+        }}>
         <div className="flex-1 min-h-0 flex">
           <div className="flex-1 min-h-0 overflow-auto">
             {view === "dia" && (
@@ -483,9 +493,9 @@ function PlanningPage() {
                 summaries={summaries}
                 actions={globalActions}
                 onOpen={setOpenProject}
-                onMove={moveTo}
                 onStatusChange={changeStatus}
                 onSendToDate={sendToDate}
+                onSendToWaiting={moveToWaiting}
                 focus={focus}
                 todayISO={todayISO}
                 scrollToTodaySignal={todaySignal}
@@ -498,7 +508,6 @@ function PlanningPage() {
                 cursor={cursor}
                 byDate={byDate}
                 onOpen={setOpenProject}
-                onMove={moveTo}
                 onOpenDay={(iso) => setDayListDate(iso)}
                 weekOnly
                 focus={focus}
@@ -509,7 +518,6 @@ function PlanningPage() {
                 cursor={cursor}
                 byDate={byDate}
                 onOpen={setOpenProject}
-                onMove={moveTo}
                 onOpenDay={(iso) => setDayListDate(iso)}
                 focus={focus}
               />
@@ -531,10 +539,10 @@ function PlanningPage() {
             <UnscheduledPanel
               items={unscheduled}
               onOpen={setOpenProject}
-              onMove={moveTo}
             />
           )}
         </div>
+        </DragShell>
       )}
 
       <ProjectModal
@@ -579,15 +587,21 @@ function DragShell({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={(args) => pointerWithin({
+        ...args,
+        droppableContainers: args.droppableContainers.filter((container) =>
+          planningDropTarget(String(container.id)) !== undefined
+        ),
+      })}
       onDragStart={(e: DragStartEvent) => setActiveId(Number(String(e.active.id).replace("p:", "")))}
+      onDragCancel={() => setActiveId(null)}
       onDragEnd={(e: DragEndEvent) => {
         setActiveId(null);
         const { active, over } = e;
         if (!over) return;
         const overId = String(over.id);
-        if (!overId.startsWith("d:") && overId !== "d:none") return;
-        const dateISO = overId === "d:none" ? null : overId.slice(2);
+        const dateISO = planningDropTarget(overId);
+        if (dateISO === undefined) return;
         const projectId = Number(String(active.id).replace("p:", ""));
         onDropProject(projectId, dateISO);
       }}
@@ -605,7 +619,6 @@ function MonthView({
   cursor,
   byDate,
   onOpen,
-  onMove,
   onOpenDay,
   weekOnly = false,
   focus,
@@ -613,7 +626,6 @@ function MonthView({
   cursor: Date;
   byDate: Map<string, PlanningProject[]>;
   onOpen: (p: PlanningProject) => void;
-  onMove: (p: PlanningProject, dateISO: string | null) => void;
   onOpenDay: (iso: string) => void;
   /** Semana: só a linha de 7 dias do cursor, com todos os cards do dia visíveis. */
   weekOnly?: boolean;
@@ -639,24 +651,9 @@ function MonthView({
       ?.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
   }, [focusId, focusSignal]);
 
-  const allItems = useMemo(() => {
-    const arr: PlanningProject[] = [];
-    for (const d of cells) {
-      arr.push(...(byDate.get(toISODate(d)) ?? []));
-    }
-    return arr;
-  }, [byDate, cursor, weekOnly]);
-
   const MAX_PER_DAY = weekOnly ? Number.POSITIVE_INFINITY : 3;
 
   return (
-    <DragShell
-      items={allItems}
-      onDropProject={(id, dateISO) => {
-        const proj = allItems.find((p) => p.runrunit_project_id === id);
-        if (proj) onMove(proj, dateISO);
-      }}
-    >
       <div ref={rootRef} className="p-4">
         <div className="grid grid-cols-7 gap-px bg-border rounded-md overflow-hidden">
           {WEEKDAYS_SHORT.map((w) => (
@@ -721,7 +718,6 @@ function MonthView({
           })}
         </div>
       </div>
-    </DragShell>
   );
 }
 
@@ -922,11 +918,9 @@ function DraggableCard({
 function UnscheduledPanel({
   items,
   onOpen,
-  onMove,
 }: {
   items: PlanningProject[];
   onOpen: (p: PlanningProject) => void;
-  onMove: (p: PlanningProject, dateISO: string | null) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: "d:none" });
   // Recolhido por padrão para dar largura ao calendário.
@@ -946,9 +940,9 @@ function UnscheduledPanel({
           size="icon"
           className="h-7 w-7"
           onClick={() => setOpen(true)}
-          aria-label="Expandir projetos sem data"
+          aria-label="Expandir projetos aguardando"
           aria-expanded={false}
-          title="Expandir projetos sem data"
+          title="Expandir projetos aguardando"
         >
           <PanelRightOpen className="h-4 w-4" />
         </Button>
@@ -956,7 +950,7 @@ function UnscheduledPanel({
           {items.length}
         </span>
         <span className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
-          Sem data
+          Aguardando
         </span>
       </aside>
     );
@@ -967,18 +961,18 @@ function UnscheduledPanel({
       <div className="flex items-start justify-between gap-2 px-3 py-2 border-b border-border">
         <div>
           <div className="text-xs font-semibold uppercase text-muted-foreground">
-            Sem data · {items.length}
+            Aguardando · {items.length}
           </div>
-          <div className="text-[11px] text-muted-foreground">Arraste para um dia</div>
+          <div className="text-[11px] text-muted-foreground">Aguardando alocação</div>
         </div>
         <Button
           variant="ghost"
           size="icon"
           className="h-7 w-7 shrink-0"
           onClick={() => setOpen(false)}
-          aria-label="Recolher projetos sem data"
+          aria-label="Recolher projetos aguardando"
           aria-expanded
-          title="Recolher projetos sem data"
+          title="Recolher projetos aguardando"
         >
           <PanelRightClose className="h-4 w-4" />
         </Button>
@@ -992,7 +986,7 @@ function UnscheduledPanel({
       >
         {items.length === 0 && (
           <div className="text-center text-[11px] text-muted-foreground py-6">
-            Tudo planejado
+            Nenhum projeto aguardando
           </div>
         )}
         {items.map((p) => (

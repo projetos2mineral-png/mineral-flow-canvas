@@ -1,4 +1,8 @@
 # Tarefas
+- [x] Respeitar visibilidade do Kanban na Capacidade.
+- [x] Remover título Calendário e habilitar Aguardando sem redesenhar a lateral.
+- [x] Testar regras de movimentação e persistência de Aguardando: 185 testes passaram.
+- [ ] Validar movimentação real e visibilidade em /planejamento e /capacidade — bloqueado por ausência de sessão; ambas redirecionam ao login.
 - [x] Adicionar busca e seleção múltipla aos quatro filtros do Calendário: 7 testes passaram e compilação automática sem erros.
 - [ ] Conferir os filtros na tela autenticada — bloqueado por sessão indisponível; acesso redireciona ao login.
 - [x] Destacar o mês do Calendário em vermelho e mover a contagem para tooltip da fila.

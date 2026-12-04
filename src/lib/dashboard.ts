@@ -1,3 +1,4 @@
+import { effectivePlanningDate } from "@/lib/planning-allocation";
 import { supabase } from "@/integrations/supabase/client";
 
 export const STATUSES = [
@@ -1428,10 +1429,10 @@ export async function fetchPlanningProjects(): Promise<PlanningProject[]> {
 
 /**
  * Data efetiva do Calendário: planning_date manual tem prioridade;
- * na ausência dela, usa desired_delivery_date do Runrun.it.
+ * na ausência dela, usa desired_delivery_date do Runrun.it, exceto em Aguardando.
  */
 export function planningEffectiveDate(p: PlanningProject): string | null {
-  return p.planning_date ?? p.desired_delivery_date ?? null;
+  return effectivePlanningDate(p);
 }
 
 export async function clearPlanningDate(planning_id: string) {

@@ -1,5 +1,9 @@
 # Project rules
 
+- Calendar drag-and-drop has one page-level context shared by day/week/month and the waiting shelf. Why: cards can move bidirectionally across the calendar and sidebar.
+- Calendar waiting allocation reserves planning position -1, resolved through browser-safe planning-allocation.ts; normal date assignment resets position to 0. Why: persist explicit waiting without clearing the source delivery date or overloading project status.
+- Capacity reuses board-visibility.ts and the Kanban hidden-assignees query key for both its table and collaborator choices. Why: one visibility setting governs both screens.
+
 - Calendar filters reuse `CalendarMultiSelect` and browser-safe `calendar-filters.ts` for searchable multi-selection. Why: one control and selection rule for client, group, subgroup and status.
 
 - Capacity initial periods use the browser-safe `capacity-period.ts` formatter and are included in the period options even without data. Why: entering the page always selects a valid current-month option without changing calculations.
