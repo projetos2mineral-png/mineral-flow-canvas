@@ -957,7 +957,7 @@ function UnscheduledPanel({
   }
 
   return (
-    <aside className="w-64 shrink-0 border-l border-border bg-card/30 flex flex-col">
+    <aside className="w-80 shrink-0 border-l border-border bg-card/30 flex flex-col">
       <div className="flex items-start justify-between gap-2 px-3 py-2 border-b border-border">
         <div>
           <div className="text-xs font-semibold uppercase text-muted-foreground">
@@ -980,7 +980,7 @@ function UnscheduledPanel({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex-1 overflow-y-auto p-2 space-y-1.5 transition-colors",
+          "flex-1 overflow-x-auto overflow-y-auto p-2 space-y-1.5 transition-colors",
           isOver && "bg-primary/10"
         )}
       >
@@ -990,7 +990,9 @@ function UnscheduledPanel({
           </div>
         )}
         {items.map((p) => (
-          <DraggableCard key={p.runrunit_project_id} project={p} onClick={() => onOpen(p)} compact />
+          <div key={p.runrunit_project_id} className="min-w-[360px]">
+            <DraggableCard project={p} onClick={() => onOpen(p)} roomy />
+          </div>
         ))}
       </div>
     </aside>
