@@ -264,7 +264,7 @@ function AppShell() {
   }
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <header className="border-b border-border bg-card">
+      <header className="sticky top-0 z-50 shrink-0 border-b border-border bg-card">
         <div className="flex items-center gap-6 px-6 h-14">
           <nav className="flex items-center gap-1">
             {navItems.map((item) => {
