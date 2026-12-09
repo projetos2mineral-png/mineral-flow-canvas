@@ -372,7 +372,7 @@ function PlanningPage() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)]">
+    <div className="flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col overflow-hidden">
       <div className="sticky top-0 z-40 shrink-0 bg-background">
         {/* Header */}
         <div className="px-6 py-4 border-b border-border bg-card/40 flex items-center gap-3 flex-wrap">
