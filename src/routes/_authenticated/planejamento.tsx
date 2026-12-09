@@ -373,8 +373,9 @@ function PlanningPage() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
-      {/* Header */}
-      <div className="px-6 py-4 border-b border-border bg-card/40 flex items-center gap-3 flex-wrap">
+      <div className="sticky top-0 z-40 shrink-0 bg-background">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-border bg-card/40 flex items-center gap-3 flex-wrap">
         <span className="text-sm text-muted-foreground">
           {filtered.length} projetos
         </span>
@@ -468,6 +469,7 @@ function PlanningPage() {
             {unscheduled.length} aguardando
           </span>
         )}
+      </div>
       </div>
 
       {planningQ.isLoading && (
