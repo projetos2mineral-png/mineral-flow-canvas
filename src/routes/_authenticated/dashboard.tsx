@@ -3291,18 +3291,34 @@ function AssigneeBoard({
 
   const handleDeleteDuplicateCard = async (it: DashboardCard) => {
     if (!it.card?.id || it.card.is_duplicate !== true) return;
+
+    const duplicateId = it.card.id;
+    setOpenCard(null);
+    setItems((previous) => previous.filter((item) => item.key !== it.key));
+    qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
+      previous?.filter((row) => row.id !== duplicateId),
+    );
+
     try {
       const { data, error } = await (supabase as any)
         .from("dashboard_project_card_duplicates")
         .delete()
-        .eq("id", it.card.id)
+        .eq("id", duplicateId)
         .select("id");
       if (error) throw error;
       if (!data?.length) throw new Error("A cópia não foi encontrada ou não pôde ser excluída.");
-      setOpenCard(null);
-      await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
       toast.success("Cópia excluída.");
+      void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     } catch (error) {
+      setItems((previous) =>
+        previous.some((item) => item.key === it.key) ? previous : [...previous, it],
+      );
+      qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
+        previous?.some((row) => row.id === duplicateId)
+          ? previous
+          : [...(previous ?? []), it.card!],
+      );
+      setOpenCard(it);
       toast.error("Não foi possível excluir a cópia: " + (error as Error).message);
     }
   };
