@@ -2506,27 +2506,33 @@ function AssigneeBoard({
   const hydrated: DashboardCard[] = useMemo(() => {
     const out: DashboardCard[] = [];
     for (const p of projectMap.values()) {
-      const c = cardByProject.get(p.runrunit_project_id) ?? null;
-      out.push({
-        key: `${p.runrunit_project_id}`,
-        runrunit_project_id: p.runrunit_project_id,
-        assignee_name: assignee,
-        project: p,
-        card: c,
-        lane_id: c?.lane_id ?? null,
-        status: normalizeStatus(c?.status),
-        position: c?.position ?? 0,
-        internal_note: c?.internal_note ?? null,
-        review_status: c?.review_status ?? null,
-        review_requested_by: c?.review_requested_by ?? null,
-        review_requested_to: c?.review_requested_to ?? null,
-        correction_note: c?.correction_note ?? null,
-        updated_by: c?.updated_by ?? null,
-        updated_at: c?.updated_at ?? null,
-      });
+      const matchingCards = cards
+        .filter((card) => card.runrunit_project_id === p.runrunit_project_id)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      const rows = matchingCards.length ? matchingCards : [null];
+
+      for (const c of rows) {
+        out.push({
+          key: c?.id ?? `${p.runrunit_project_id}:new`,
+          runrunit_project_id: p.runrunit_project_id,
+          assignee_name: assignee,
+          project: p,
+          card: c,
+          lane_id: c?.lane_id ?? null,
+          status: normalizeStatus(c?.status),
+          position: c?.position ?? 0,
+          internal_note: c?.internal_note ?? null,
+          review_status: c?.review_status ?? null,
+          review_requested_by: c?.review_requested_by ?? null,
+          review_requested_to: c?.review_requested_to ?? null,
+          correction_note: c?.correction_note ?? null,
+          updated_by: c?.updated_by ?? null,
+          updated_at: c?.updated_at ?? null,
+        });
+      }
     }
     return out;
-  }, [projectMap, cardByProject, assignee]);
+  }, [projectMap, cards, assignee]);
 
   const [items, setItems] = useState<DashboardCard[]>(hydrated);
   useEffect(() => setItems(hydrated), [hydrated]);
@@ -2571,7 +2577,8 @@ function AssigneeBoard({
         const da = a.project.desired_delivery_date ?? "9999-12-31";
         const db = b.project.desired_delivery_date ?? "9999-12-31";
         if (da !== db) return da < db ? -1 : 1;
-        return a.project.project_name.localeCompare(b.project.project_name, "pt-BR");
+        const nameOrder = a.project.project_name.localeCompare(b.project.project_name, "pt-BR");
+        return nameOrder || a.position - b.position;
       });
       m.set(laneId, [...manual, ...auto]);
     }
@@ -3041,6 +3048,7 @@ function AssigneeBoard({
     // manual. Vizinhos apenas reindexados preservam o valor atual.
     const updates = plan.changes.map(({ item, position }, idx) => ({
       id: item.card?.id ?? null,
+      is_duplicate: item.card?.is_duplicate === true,
       runrunit_project_id: item.runrunit_project_id,
       assignee_name: assignee,
       lane_id: plan.laneValue,
@@ -3127,6 +3135,42 @@ function AssigneeBoard({
   };
 
   // ---- Ações rápidas do card (botão direito / ⋮) ----
+  const duplicateProjectCard = async (it: DashboardCard) => {
+    const now = new Date().toISOString();
+    const { error } = await (supabase as any)
+      .from("dashboard_project_card_duplicates")
+      .insert({
+        runrunit_project_id: it.runrunit_project_id,
+        assignee_name: assignee,
+        lane_id: it.lane_id,
+        position: it.position + 1,
+        status: it.status,
+        internal_note: it.internal_note,
+        review_status: "não enviado",
+        review_requested_by: null,
+        review_requested_to: null,
+        correction_note: null,
+        manually_positioned: it.card?.manually_positioned === true,
+        manually_positioned_at: it.card?.manually_positioned === true ? now : null,
+        total_tasks: it.card?.total_tasks ?? null,
+        total_estimated_hours: it.card?.auto_estimated_hours ?? it.card?.total_estimated_hours ?? null,
+        calculation_details: it.card?.calculation_details ?? null,
+        manual_estimated_hours: it.card?.manual_estimated_hours ?? null,
+        is_tec: it.card?.is_tec === true,
+        is_geo: it.card?.is_geo === true,
+        is_rev: it.card?.is_rev === true,
+        is_campo: it.card?.is_campo === true,
+        updated_by: currentUserName,
+        updated_at: now,
+      });
+    if (error) {
+      toast.error("Não foi possível duplicar o card: " + error.message);
+      return;
+    }
+    await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
+    toast.success("Card duplicado neste quadro.");
+  };
+
   const moveCardToLane = async (it: DashboardCard, laneId: string | null) => {
     const destKey = laneId ?? UNASSIGNED_LANE;
     const position = (grouped.get(destKey) ?? []).filter((c) => c.key !== it.key).length;
@@ -3163,6 +3207,7 @@ function AssigneeBoard({
     const r = await bulkUpdateCardPositions([
       {
         id: it.card?.id ?? null,
+        is_duplicate: it.card?.is_duplicate === true,
         runrunit_project_id: it.runrunit_project_id,
         assignee_name: assignee,
         lane_id: laneId,
@@ -3290,6 +3335,7 @@ function AssigneeBoard({
     onSuspendProject: suspendProject,
     onMoveToLane: moveCardToLane,
     onMoveToDeliveryLane: moveCardToDeliveryLane,
+    onDuplicateProjectCard: duplicateProjectCard,
   };
 
   const handleAddLane = () => {
@@ -3328,13 +3374,20 @@ function AssigneeBoard({
       ),
     );
     try {
-      await upsertCard({
-        runrunit_project_id: it.runrunit_project_id,
-        assignee_name: assignee,
+      const patch = {
         status,
         updated_by: currentUserName,
         ...(targetLaneId !== undefined ? { lane_id: targetLaneId } : {}),
-      });
+      };
+      if (it.card?.id) {
+        await updateCard(it.card.id, patch, it.card.is_duplicate === true);
+      } else {
+        await upsertCard({
+          runrunit_project_id: it.runrunit_project_id,
+          assignee_name: assignee,
+          ...patch,
+        });
+      }
       await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     } catch (e) {
       toast.error("Falha ao atualizar status: " + (e as Error).message);
@@ -3343,24 +3396,30 @@ function AssigneeBoard({
 
   const handleSaveNote = async (it: DashboardCard, note: string) => {
     const projectName = it.project.project_name;
+    const duplicate = it.card?.is_duplicate === true;
     if (
+      !duplicate &&
       !window.confirm(
         `Salvar esta observação em todos os quadros do projeto "${projectName}"? As observações atuais serão substituídas.`,
       )
     )
       return;
     try {
-      const { data: updated, error } = await supabase
-        .from("dashboard_project_cards")
+      const { data: updated, error } = await (supabase as any)
+        .from(duplicate ? "dashboard_project_card_duplicates" : "dashboard_project_cards")
         .update({
           internal_note: note,
           updated_by: currentUserName,
           updated_at: new Date().toISOString(),
         })
-        .eq("runrunit_project_id", it.runrunit_project_id)
+        .eq(
+          duplicate ? "id" : "runrunit_project_id",
+          duplicate ? it.card?.id : it.runrunit_project_id,
+        )
         .select("id");
       if (error) throw new Error(error.message);
       if ((updated ?? []).length === 0) {
+        if (duplicate) throw new Error("A cópia do card não foi encontrada.");
         await upsertCard({
           runrunit_project_id: it.runrunit_project_id,
           assignee_name: assignee,
@@ -3406,11 +3465,15 @@ function AssigneeBoard({
     try {
       let savedCard: ProjectCardRow;
       if (it.card?.id) {
-        await updateCard(it.card.id, {
-          ...classifications,
-          updated_by: currentUserName,
-          updated_at: new Date().toISOString(),
-        });
+        await updateCard(
+          it.card.id,
+          {
+            ...classifications,
+            updated_by: currentUserName,
+            updated_at: new Date().toISOString(),
+          },
+          it.card.is_duplicate === true,
+        );
         savedCard = { ...it.card, ...classifications, updated_by: currentUserName };
       } else {
         savedCard = await upsertCard({
@@ -3448,7 +3511,12 @@ function AssigneeBoard({
           updated_by: currentUserName,
         });
       }
-      const saved = await saveManualEstimate(baseCard.id, hours, currentUserName);
+      const saved = await saveManualEstimate(
+        baseCard.id,
+        hours,
+        currentUserName,
+        baseCard.is_duplicate === true,
+      );
       const auto = baseCard.auto_estimated_hours ?? (it.card?.manual_estimated_hours == null ? it.card?.total_estimated_hours : null) ?? null;
       const savedCard: ProjectCardRow = {
         ...baseCard,

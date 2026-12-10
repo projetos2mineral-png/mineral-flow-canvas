@@ -148,6 +148,8 @@ export type ProjectCardRow = {
   is_rev?: boolean;
   /** Classificação Campo (CAM). */
   is_campo?: boolean;
+  /** Identifica cópias independentes armazenadas fora do card sincronizado. */
+  is_duplicate?: boolean;
   /** Estimativa calculada automaticamente (sincronização), preservada como referência. */
   auto_estimated_hours?: number | null;
   /** Ajuste manual; quando preenchido, substitui a estimativa automática. */
@@ -714,7 +716,7 @@ export async function fetchCards(
           row.manual_estimated_hours == null ? null : Number(row.manual_estimated_hours),
       });
   }
-  return all.map((card) => {
+  const baseCards = all.map((card) => {
     const flags = flagsById.get(card.id);
     const manual = flags?.manual_estimated_hours ?? null;
     return {
@@ -728,6 +730,32 @@ export async function fetchCards(
       total_estimated_hours: effectiveEstimatedHours(card.total_estimated_hours, manual),
     };
   });
+
+  const { data: duplicateRows, error: duplicateError } = await (supabase as any)
+    .from("dashboard_project_card_duplicates")
+    .select("*")
+    .order("position", { ascending: true });
+  if (duplicateError) throw duplicateError;
+
+  const duplicateCards = ((duplicateRows ?? []) as any[]).map((row) => {
+    const automatic = row.total_estimated_hours == null ? null : Number(row.total_estimated_hours);
+    const manual = row.manual_estimated_hours == null ? null : Number(row.manual_estimated_hours);
+    return {
+      ...row,
+      position: row.position ?? 0,
+      is_duplicate: true,
+      is_tec: row.is_tec === true,
+      is_geo: row.is_geo === true,
+      is_rev: row.is_rev === true,
+      is_campo: row.is_campo === true,
+      total_tasks: row.total_tasks == null ? null : Number(row.total_tasks),
+      auto_estimated_hours: automatic,
+      manual_estimated_hours: manual,
+      total_estimated_hours: effectiveEstimatedHours(automatic, manual),
+    } as ProjectCardRow;
+  });
+
+  return [...baseCards, ...duplicateCards];
 }
 
 function isMissingColumn(error: unknown, column: string): boolean {
@@ -741,9 +769,10 @@ export async function saveManualEstimate(
   id: string,
   hours: number | null,
   updated_by?: string | null,
+  isDuplicate = false,
 ): Promise<number | null> {
   const { data, error } = await (supabase as any)
-    .from("dashboard_project_cards")
+    .from(isDuplicate ? "dashboard_project_card_duplicates" : "dashboard_project_cards")
     .update({ manual_estimated_hours: hours, updated_by, updated_at: new Date().toISOString() })
     .eq("id", id)
     .select("id,manual_estimated_hours")
@@ -1159,11 +1188,12 @@ export async function dedupeMonthlyLanes(lanes: Lane[]): Promise<boolean> {
 
 export async function updateCard(
   id: string,
-  patch: Partial<Pick<ProjectCardRow, "lane_id" | "status" | "position" | "updated_by" | "updated_at" | "is_tec" | "is_geo" | "is_rev" | "is_campo">>
+  patch: Partial<Pick<ProjectCardRow, "lane_id" | "status" | "position" | "updated_by" | "updated_at" | "is_tec" | "is_geo" | "is_rev" | "is_campo">>,
+  isDuplicate = false,
 ) {
   const fullPatch = { ...patch, updated_at: patch.updated_at || new Date().toISOString() };
   const { data, error } = await (supabase as any)
-    .from("dashboard_project_cards")
+    .from(isDuplicate ? "dashboard_project_card_duplicates" : "dashboard_project_cards")
     .update(fullPatch)
     .eq("id", id)
     .select("id")
@@ -1184,6 +1214,7 @@ export type CardPositionUpdate = {
    * Vizinhos reindexados omitem o campo e mantêm o valor atual no banco.
    */
   manually_positioned?: boolean;
+  is_duplicate?: boolean;
 };
 
 /** Patch gravado para um update de posição (exportado para teste). */
@@ -1236,7 +1267,7 @@ export async function bulkUpdateCardPositions(
       let row: { id: string; lane_id: string | null; position: number } | null = null;
       if (u.id) {
         const { data, error } = await (supabase as any)
-          .from("dashboard_project_cards")
+          .from(u.is_duplicate ? "dashboard_project_card_duplicates" : "dashboard_project_cards")
           .update(positionPatch(u, now))
           .eq("id", u.id)
           .select("id,lane_id,position");

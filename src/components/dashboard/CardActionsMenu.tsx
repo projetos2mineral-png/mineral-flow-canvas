@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { MoreVertical, PauseCircle, ArrowRightLeft, CalendarCheck } from "lucide-react";
+import { MoreVertical, PauseCircle, ArrowRightLeft, CalendarCheck, Copy } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -29,6 +29,7 @@ export interface CardActions {
   onMoveToLane: (c: DashboardCard, laneId: string | null) => void;
   onMoveToDeliveryLane: (c: DashboardCard) => void;
   onMoveProjectToDeliveryAllBoards: (c: DashboardCard) => void;
+  onDuplicateProjectCard: (c: DashboardCard) => void;
 }
 
 export const CardActionsContext = createContext<CardActions | null>(null);
@@ -60,6 +61,9 @@ function Items({ card, a, P }: { card: DashboardCard; a: CardActions; P: Parts }
           ))}
         </P.SubContent>
       </P.Sub>
+      <P.Item onSelect={() => a.onDuplicateProjectCard(card)}>
+        <Copy className="mr-2 h-4 w-4" /> Duplicar card neste quadro
+      </P.Item>
       <P.Item onSelect={() => a.onMoveToDeliveryLane(card)}>
         <CalendarCheck className="mr-2 h-4 w-4" /> Enviar para fila da data de entrega
       </P.Item>
