@@ -3557,117 +3557,51 @@ function AssigneeBoard({
     }
   };
 
-  const handleSaveNote = async (it: DashboardCard, note: string) => {
-    const projectName = it.project.project_name;
-    const duplicate = it.card?.is_duplicate === true;
-    if (
-      !duplicate &&
-      !window.confirm(
-        `Salvar esta observação em todos os quadros do projeto "${projectName}"? As observações atuais serão substituídas.`,
-      )
-    )
-      return;
-
-    const savedAt = new Date().toISOString();
-    const author = currentUserName || assignee;
-    try {
-      const { data: updated, error } = await (supabase as any)
-        .from(duplicate ? "dashboard_project_card_duplicates" : "dashboard_project_cards")
-        .update({
-          internal_note: note,
-          internal_note_updated_by: author,
-          internal_note_updated_at: savedAt,
-          updated_by: author,
-          updated_at: savedAt,
-        })
-        .eq(
-          duplicate ? "id" : "runrunit_project_id",
-          duplicate ? it.card?.id : it.runrunit_project_id,
-        )
-        .select("id");
-      if (error) throw new Error(error.message);
-
-      let savedCard = it.card;
-      if ((updated ?? []).length === 0) {
-        if (duplicate) throw new Error("A cópia do card não foi encontrada.");
-        savedCard = await upsertCard({
-          runrunit_project_id: it.runrunit_project_id,
-          assignee_name: assignee,
-          internal_note: note,
-          internal_note_updated_by: author,
-          internal_note_updated_at: savedAt,
-          updated_by: author,
-          updated_at: savedAt,
-        });
-      }
-
-      const noteCard = {
-        ...(savedCard ?? {}),
-        internal_note: note,
-        internal_note_updated_by: author,
-        internal_note_updated_at: savedAt,
-        updated_by: author,
-        updated_at: savedAt,
-      } as ProjectCardRow;
-      const updatedItem: DashboardCard = {
-        ...it,
-        internal_note: note,
-        updated_by: author,
-        updated_at: savedAt,
-        card: noteCard,
-      };
-
+  const handleAddComment = async (it: DashboardCard, body: string) => {
+    let sourceCard = it.card;
+    if (!sourceCard?.id) {
+      sourceCard = await upsertCard({
+        runrunit_project_id: it.runrunit_project_id,
+        assignee_name: it.assignee_name,
+        lane_id: it.lane_id,
+        status: it.status,
+        updated_by: currentUserName,
+      });
+      const persistedItem = { ...it, key: sourceCard.id, card: sourceCard };
       setItems((previous) =>
-        previous.map((item) => {
-          const sameOriginalProject =
-            !duplicate &&
-            item.card?.is_duplicate !== true &&
-            item.runrunit_project_id === it.runrunit_project_id;
-          if (item.key === it.key) return updatedItem;
-          if (!sameOriginalProject) return item;
-          return {
-            ...item,
-            internal_note: note,
-            updated_by: author,
-            updated_at: savedAt,
-            card: {
-              ...(item.card ?? noteCard),
-              internal_note: note,
-              internal_note_updated_by: author,
-              internal_note_updated_at: savedAt,
-              updated_by: author,
-              updated_at: savedAt,
-            },
-          };
-        }),
+        previous.map((item) => (item.key === it.key ? persistedItem : item)),
       );
       setOpenCard((previous) =>
-        previous?.key === it.key ? updatedItem : previous,
+        previous?.key === it.key ? persistedItem : previous,
       );
       qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
-        previous?.map((row) => {
-          const isTarget = duplicate
-            ? row.id === it.card?.id
-            : !row.is_duplicate &&
-              row.runrunit_project_id === it.runrunit_project_id;
-          return isTarget
-            ? {
-                ...row,
-                internal_note: note,
-                internal_note_updated_by: author,
-                internal_note_updated_at: savedAt,
-                updated_by: author,
-                updated_at: savedAt,
-              }
-            : row;
-        }),
+        previous
+          ? [...previous.filter((row) => row.id !== sourceCard!.id), sourceCard!]
+          : [sourceCard!],
       );
-
-      toast.success(duplicate ? "Observação salva na cópia." : "Observação salva em todos os quadros.");
-      void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
-    } catch (e) {
-      toast.error("Falha ao salvar observação: " + (e as Error).message);
     }
+
+    const isDuplicate = sourceCard.is_duplicate === true;
+    const { data, error } = await (supabase as any)
+      .from("dashboard_card_comments")
+      .insert({
+        card_id: sourceCard.id,
+        is_duplicate: isDuplicate,
+        author: currentUserName || it.assignee_name || "Usuário",
+        body,
+      })
+      .select("id,card_id,is_duplicate,body,author,created_at")
+      .single();
+
+    if (error) throw error;
+    return data as {
+      id: string;
+      card_id: string;
+      is_duplicate: boolean;
+      body: string;
+      author: string;
+      created_at: string;
+    };
   };
 
   const handleSaveClassifications = async (
@@ -4037,7 +3971,8 @@ function AssigneeBoard({
       <CardDetailsDialog
         card={openCard}
         onClose={() => setOpenCard(null)}
-        onSaveNote={handleSaveNote}
+        onAddComment={handleAddComment}
+        currentUserName={currentUserName}
         onSaveClassifications={handleSaveClassifications}
         onSaveManualEstimate={handleSaveManualEstimate}
         onDeleteDuplicate={handleDeleteDuplicateCard}
@@ -5158,7 +5093,8 @@ function formatNoteRelativeTime(timestamp: string): string {
 function CardDetailsDialog({
   card,
   onClose,
-  onSaveNote,
+  onAddComment,
+  currentUserName,
   onSaveClassifications,
   onSaveManualEstimate,
   onDeleteDuplicate,
@@ -5168,7 +5104,15 @@ function CardDetailsDialog({
 }: {
   card: DashboardCard | null;
   onClose: () => void;
-  onSaveNote: (c: DashboardCard, note: string) => Promise<void>;
+  onAddComment: (c: DashboardCard, body: string) => Promise<{
+    id: string;
+    card_id: string;
+    is_duplicate: boolean;
+    body: string;
+    author: string;
+    created_at: string;
+  }>;
+  currentUserName: string;
   onSaveClassifications: (
     c: DashboardCard,
     classifications: { is_tec: boolean; is_geo: boolean; is_rev: boolean; is_campo: boolean },
@@ -5179,7 +5123,9 @@ function CardDetailsDialog({
   onSendForReview: (c: DashboardCard) => void;
   onStatusChange?: (c: DashboardCard, s: CardStatus) => Promise<void> | void;
 }) {
-  const [note, setNote] = useState("");
+  const [draftComment, setDraftComment] = useState("");
+  const [savingComment, setSavingComment] = useState(false);
+  const commentsBoxRef = useRef<HTMLDivElement>(null);
   const [isTec, setIsTec] = useState(false);
   const [isGeo, setIsGeo] = useState(false);
   const [isRev, setIsRev] = useState(false);
@@ -5194,7 +5140,7 @@ function CardDetailsDialog({
     if (card) setLocalStatus(card.status);
     const manual = card?.card?.manual_estimated_hours;
     setManualHours(manual == null ? "" : hoursToClockInput(Number(manual)));
-    setNote(card?.internal_note ?? "");
+    setDraftComment("");
     setIsTec(card?.card?.is_tec ?? false);
     setIsGeo(card?.card?.is_geo ?? false);
     setIsRev(card?.card?.is_rev ?? false);
@@ -5215,6 +5161,39 @@ function CardDetailsDialog({
     enabled: !!card,
     staleTime: 30_000,
   });
+
+  const commentsQ = useQuery({
+    queryKey: [
+      "dashboard-card-comments",
+      card?.card?.id ?? null,
+      card?.card?.is_duplicate === true,
+    ],
+    queryFn: async () => {
+      if (!card?.card?.id) return [];
+      const { data, error } = await (supabase as any)
+        .from("dashboard_card_comments")
+        .select("id,card_id,is_duplicate,body,author,created_at")
+        .eq("card_id", card.card.id)
+        .eq("is_duplicate", card.card.is_duplicate === true)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as {
+        id: string;
+        card_id: string;
+        is_duplicate: boolean;
+        body: string;
+        author: string;
+        created_at: string;
+      }[];
+    },
+    enabled: !!card?.card?.id,
+    staleTime: 0,
+  });
+
+  useEffect(() => {
+    const box = commentsBoxRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [commentsQ.data, card?.key]);
 
   const cardAssigneeIdQ = useQuery({
     queryKey: [
@@ -5251,12 +5230,25 @@ function CardDetailsDialog({
   if (!card) return null;
   const p = card.project;
   const isAwaitingReview = card.review_status === "aguardando revisão";
-  const noteAuthor =
-    card.card?.internal_note_updated_by ?? card.updated_by ?? null;
-  const noteTimestamp =
-    card.card?.internal_note_updated_at ?? card.updated_at ?? null;
-  const noteInitials =
-    noteAuthor?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("") || "?";
+  const submitComment = async () => {
+    const body = draftComment.trim();
+    if (!body || savingComment) return;
+
+    setSavingComment(true);
+    try {
+      const saved = await onAddComment(card, body);
+      const key = ["dashboard-card-comments", saved.card_id, saved.is_duplicate];
+      qc.setQueryData<typeof commentsQ.data>(key, (previous) => [
+        ...(previous ?? []),
+        saved,
+      ]);
+      setDraftComment("");
+    } catch (error) {
+      toast.error(`Não foi possível enviar o comentário: ${(error as Error).message}`);
+    } finally {
+      setSavingComment(false);
+    }
+  };
 
   const formattedDelivery = p.desired_delivery_date
     ? new Date(
@@ -5481,48 +5473,73 @@ function CardDetailsDialog({
               );
             })()}
 
-            {/* Observações */}
+            {/* Comentários individuais do card */}
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                <h4 className="text-sm font-semibold">Observações internas</h4>
+                <h4 className="text-sm font-semibold">Comentários</h4>
               </div>
-              {card.internal_note?.trim() ? (
-                <div className="flex items-center gap-2">
-                  <Avatar className="h-8 w-8 shrink-0">
-                    <AvatarFallback className="bg-muted text-[10px] font-semibold text-muted-foreground">
-                      {noteInitials}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[11px] font-semibold uppercase text-foreground">
-                      {noteAuthor || "Autor não identificado"}
-                    </span>
-                    <span
-                      className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground"
-                      title={
-                        noteTimestamp
-                          ? new Date(noteTimestamp).toLocaleString("pt-BR")
-                          : "Data não disponível"
-                      }
-                    >
-                      {noteTimestamp ? formatNoteRelativeTime(noteTimestamp) : "—"}
-                    </span>
-                  </div>
+              <div
+                ref={commentsBoxRef}
+                className="max-h-56 min-h-24 space-y-3 overflow-y-auto rounded-lg border border-border/60 bg-muted/10 p-3"
+              >
+                {commentsQ.isLoading ? (
+                  <p className="text-xs text-muted-foreground">Carregando comentários…</p>
+                ) : commentsQ.isError ? (
+                  <p className="text-xs text-destructive">Não foi possível carregar os comentários.</p>
+                ) : commentsQ.data?.length ? (
+                  commentsQ.data.map((comment) => (
+                    <article key={comment.id} className="border-b border-border/50 pb-3 last:border-0 last:pb-0">
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <span className="text-xs font-semibold text-foreground">
+                          {comment.author || "Usuário"}
+                        </span>
+                        <time
+                          className="text-[10px] text-muted-foreground"
+                          dateTime={comment.created_at}
+                        >
+                          {new Date(comment.created_at).toLocaleString("pt-BR")}
+                        </time>
+                      </div>
+                      <p className="whitespace-pre-wrap break-words text-sm text-foreground/90">
+                        {comment.body}
+                      </p>
+                    </article>
+                  ))
+                ) : (
+                  <p className="py-4 text-center text-xs text-muted-foreground">
+                    Nenhum comentário ainda.
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Textarea
+                  value={draftComment}
+                  onChange={(event) => setDraftComment(event.target.value)}
+                  placeholder="Escreva seu comentário…"
+                  rows={3}
+                  className="resize-none"
+                  disabled={readOnly || savingComment}
+                  onKeyDown={(event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                      event.preventDefault();
+                      void submitComment();
+                    }
+                  }}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    {currentUserName || "Usuário"} · data e horário registrados automaticamente
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => void submitComment()}
+                    disabled={readOnly || savingComment || !draftComment.trim()}
+                  >
+                    <Send className="h-4 w-4" />
+                    {savingComment ? "Enviando…" : "Enviar comentário"}
+                  </Button>
                 </div>
-              ) : null}
-              <Textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Anote algo sobre este projeto…"
-                rows={3}
-                className="resize-none"
-                disabled={readOnly}
-              />
-              <div className="flex justify-end">
-                <Button size="sm" variant="outline" disabled={readOnly} onClick={() => onSaveNote(card, note)}>
-                  Salvar observação
-                </Button>
               </div>
             </div>
 
