@@ -154,6 +154,10 @@ export type ProjectCardRow = {
   auto_estimated_hours?: number | null;
   /** Ajuste manual; quando preenchido, substitui a estimativa automática. */
   manual_estimated_hours?: number | null;
+  /** Nome de quem criou a cópia independente. */
+  created_by?: string | null;
+  /** Data de criação da cópia independente. */
+  created_at?: string | null;
 };
 
 export function filterByAssignee<T extends { assignee_name: string | null }>(
@@ -735,7 +739,17 @@ export async function fetchCards(
     .from("dashboard_project_card_duplicates")
     .select("*")
     .order("position", { ascending: true });
-  if (duplicateError) throw duplicateError;
+  if (duplicateError) {
+    const errorValue = duplicateError as { code?: string; message?: string };
+    const message = (errorValue.message ?? "").toLowerCase();
+    const tableNotReady =
+      errorValue.code === "PGRST205" ||
+      errorValue.code === "42P01" ||
+      (message.includes("dashboard_project_card_duplicates") && message.includes("schema cache"));
+    if (!tableNotReady) throw duplicateError;
+    console.warn("[dashboard] tabela de cópias ainda indisponível; carregando cards originais.", duplicateError);
+    return baseCards;
+  }
 
   const duplicateCards = ((duplicateRows ?? []) as any[]).map((row) => {
     const automatic = row.total_estimated_hours == null ? null : Number(row.total_estimated_hours);

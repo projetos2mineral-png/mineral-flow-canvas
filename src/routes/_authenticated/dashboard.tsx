@@ -131,6 +131,16 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import {
   sumLaneEstimatedHours,
@@ -3056,7 +3066,14 @@ function AssigneeBoard({
       updated_by: currentUserName,
       ...(idx === 0 ? { manually_positioned: true } : {}),
     }));
-    const byProject = new Map(updates.map((u) => [u.runrunit_project_id, u]));
+    const updatesByCardKey = new Map<string, (typeof updates)[number]>();
+    plan.changes.forEach(({ item }, index) => {
+      updatesByCardKey.set(item.key, updates[index]);
+    });
+    const updatesByCardId = new Map<string, (typeof updates)[number]>();
+    for (const update of updates) {
+      if (update.id) updatesByCardId.set(update.id, update);
+    }
 
     // Snapshot para reverter caso a gravação do card arrastado falhe.
     const prevItems = items;
@@ -3066,7 +3083,7 @@ function AssigneeBoard({
     await qc.cancelQueries({ queryKey: ["dashboard", "cards"] });
     setItems((prev) =>
       prev.map((it) => {
-        const u = byProject.get(it.runrunit_project_id);
+        const u = updatesByCardKey.get(it.key);
         if (!u) return it;
         const manual = u.manually_positioned === true || it.card?.manually_positioned === true;
         const card = (
@@ -3079,9 +3096,16 @@ function AssigneeBoard({
     );
     qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (old) =>
       old?.map((c) => {
-        const u = sameAssigneeName(c.assignee_name, assignee)
-          ? byProject.get(c.runrunit_project_id)
-          : undefined;
+        const u =
+          updatesByCardId.get(c.id) ??
+          (!c.is_duplicate
+            ? updates.find(
+                (candidate) =>
+                  !candidate.id &&
+                  sameAssigneeName(c.assignee_name, assignee) &&
+                  c.runrunit_project_id === candidate.runrunit_project_id,
+              )
+            : undefined);
         return u
           ? {
               ...c,
@@ -3116,10 +3140,12 @@ function AssigneeBoard({
     // Recarrega do servidor e confere se a leitura reflete o que foi gravado.
     await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     const fresh = qc.getQueryData<ProjectCardRow[]>(["dashboard", "cards"]);
-    const readBack = fresh?.find(
-      (c) =>
-        sameAssigneeName(c.assignee_name, assignee) &&
-        c.runrunit_project_id === first.runrunit_project_id,
+    const readBack = fresh?.find((c) =>
+      first.id
+        ? c.id === first.id
+        : !c.is_duplicate &&
+          sameAssigneeName(c.assignee_name, assignee) &&
+          c.runrunit_project_id === first.runrunit_project_id,
     );
     if (readBack && (readBack.lane_id ?? null) !== first.lane_id) {
       console.error("[kanban] gravação confirmada, mas a leitura retornou outra fila", {
@@ -3160,6 +3186,8 @@ function AssigneeBoard({
         is_geo: it.card?.is_geo === true,
         is_rev: it.card?.is_rev === true,
         is_campo: it.card?.is_campo === true,
+        created_by: currentUserName || assignee,
+        created_at: now,
         updated_by: currentUserName,
         updated_at: now,
       });
@@ -3169,6 +3197,24 @@ function AssigneeBoard({
     }
     await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     toast.success("Card duplicado neste quadro.");
+  };
+
+  const handleDeleteDuplicateCard = async (it: DashboardCard) => {
+    if (!it.card?.id || it.card.is_duplicate !== true) return;
+    try {
+      const { data, error } = await (supabase as any)
+        .from("dashboard_project_card_duplicates")
+        .delete()
+        .eq("id", it.card.id)
+        .select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("A cópia não foi encontrada ou não pôde ser excluída.");
+      setOpenCard(null);
+      await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
+      toast.success("Cópia excluída.");
+    } catch (error) {
+      toast.error("Não foi possível excluir a cópia: " + (error as Error).message);
+    }
   };
 
   const moveCardToLane = async (it: DashboardCard, laneId: string | null) => {
@@ -3196,12 +3242,16 @@ function AssigneeBoard({
       ),
     );
     qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (old) =>
-      old?.map((c) =>
-        sameAssigneeName(c.assignee_name, assignee) &&
-        c.runrunit_project_id === it.runrunit_project_id
+      old?.map((c) => {
+        const isTarget = it.card?.id
+          ? c.id === it.card.id
+          : !c.is_duplicate &&
+            sameAssigneeName(c.assignee_name, assignee) &&
+            c.runrunit_project_id === it.runrunit_project_id;
+        return isTarget
           ? { ...c, lane_id: laneId, position, manually_positioned: true }
-          : c,
-      ),
+          : c;
+      }),
     );
 
     const r = await bulkUpdateCardPositions([
@@ -3454,12 +3504,14 @@ function AssigneeBoard({
     );
     setOpenCard((previous) => (previous?.key === it.key ? optimisticItem : previous));
     qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (old) =>
-      old?.map((c) =>
-        sameAssigneeName(c.assignee_name, it.assignee_name) &&
-        c.runrunit_project_id === it.runrunit_project_id
-          ? { ...c, ...classifications, updated_by: currentUserName }
-          : c,
-      ),
+      old?.map((c) => {
+        const isTarget = it.card?.is_duplicate
+          ? c.id === it.card.id
+          : !c.is_duplicate &&
+            sameAssigneeName(c.assignee_name, it.assignee_name) &&
+            c.runrunit_project_id === it.runrunit_project_id;
+        return isTarget ? { ...c, ...classifications, updated_by: currentUserName } : c;
+      }),
     );
 
     try {
@@ -3802,6 +3854,7 @@ function AssigneeBoard({
         onSaveNote={handleSaveNote}
         onSaveClassifications={handleSaveClassifications}
         onSaveManualEstimate={handleSaveManualEstimate}
+        onDeleteDuplicate={handleDeleteDuplicateCard}
         readOnly={readOnly}
         onStatusChange={handleStatusChange}
         onSendForReview={(c) => {
@@ -4900,6 +4953,7 @@ function CardDetailsDialog({
   onSaveNote,
   onSaveClassifications,
   onSaveManualEstimate,
+  onDeleteDuplicate,
   readOnly,
   onSendForReview,
   onStatusChange,
@@ -4912,6 +4966,7 @@ function CardDetailsDialog({
     classifications: { is_tec: boolean; is_geo: boolean; is_rev: boolean; is_campo: boolean },
   ) => Promise<void>;
   onSaveManualEstimate: (c: DashboardCard, hours: number | null) => Promise<void>;
+  onDeleteDuplicate: (c: DashboardCard) => Promise<void>;
   readOnly: boolean;
   onSendForReview: (c: DashboardCard) => void;
   onStatusChange?: (c: DashboardCard, s: CardStatus) => Promise<void> | void;
@@ -4924,6 +4979,7 @@ function CardDetailsDialog({
   const [savingClassifications, setSavingClassifications] = useState(false);
   const [manualHours, setManualHours] = useState("");
   const [savingEstimate, setSavingEstimate] = useState(false);
+  const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
   const [localStatus, setLocalStatus] = useState<CardStatus>("a fazer" as CardStatus);
   const [taskAssigneeFilter, setTaskAssigneeFilter] = useState("all");
   useEffect(() => {
@@ -4939,6 +4995,10 @@ function CardDetailsDialog({
 
   useEffect(() => {
     setTaskAssigneeFilter("all");
+  }, [card?.key]);
+
+  useEffect(() => {
+    setIsDeleteConfirmationOpen(false);
   }, [card?.key]);
 
   const tasksQ = useQuery({
@@ -5310,6 +5370,23 @@ function CardDetailsDialog({
               )}
             </div>
 
+            {card.card?.is_duplicate && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border/50 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
+                <span>
+                  Cópia criada por{" "}
+                  <strong className="font-medium text-foreground">{card.card.created_by || "—"}</strong>
+                </span>
+                <span>
+                  em{" "}
+                  <strong className="font-medium text-foreground">
+                    {card.card.created_at
+                      ? new Date(card.card.created_at).toLocaleString("pt-BR")
+                      : "—"}
+                  </strong>
+                </span>
+              </div>
+            )}
+
             {/* Sincronização / alteração — discreto */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-[11px] leading-none text-muted-foreground/70 font-mono tabular-nums">
               <span>
@@ -5329,14 +5406,53 @@ function CardDetailsDialog({
         </div>
 
         <DialogFooter className="px-6 py-4 bg-muted/20 border-t border-border/60 flex-row justify-end gap-2">
+          {card.card?.is_duplicate && !readOnly && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="mr-auto"
+              onClick={() => setIsDeleteConfirmationOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" /> Excluir cópia
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Fechar
           </Button>
-          <Button onClick={() => onSendForReview(card)} disabled={isAwaitingReview}>
-            <Send className="h-4 w-4" />{" "}
-            {isAwaitingReview ? "Aguardando revisão" : "Enviar para revisão"}
-          </Button>
+          {!card.card?.is_duplicate && (
+            <Button onClick={() => onSendForReview(card)} disabled={isAwaitingReview}>
+              <Send className="h-4 w-4" />{" "}
+              {isAwaitingReview ? "Aguardando revisão" : "Enviar para revisão"}
+            </Button>
+          )}
         </DialogFooter>
+
+        <AlertDialog
+          open={isDeleteConfirmationOpen}
+          onOpenChange={setIsDeleteConfirmationOpen}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir esta cópia?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Somente este card cópia será excluído. O card original e os demais quadros serão preservados.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={(event) => {
+                  event.preventDefault();
+                  setIsDeleteConfirmationOpen(false);
+                  void onDeleteDuplicate(card);
+                }}
+              >
+                Excluir cópia
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
