@@ -36,6 +36,37 @@ export type Database = {
         }
         Relationships: []
       }
+      dashboard_card_comments: {
+        Row: {
+          author: string
+          body: string
+          card_id: string
+          created_at: string
+          id: string
+          is_duplicate: boolean
+          is_initial_note: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          author: string
+          body: string
+          card_id: string
+          created_at?: string
+          id?: string
+          is_duplicate?: boolean
+          is_initial_note?: boolean
+        }
+        Update: {
+          author?: string
+          body?: string
+          card_id?: string
+          created_at?: string
+          id?: string
+          is_duplicate?: boolean
+          is_initial_note?: boolean
+        }
+        Relationships: []
+      }
       dashboard_lanes: {
         Row: {
           assignee_name: string
