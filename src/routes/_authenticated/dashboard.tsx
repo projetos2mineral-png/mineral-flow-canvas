@@ -3161,42 +3161,132 @@ function AssigneeBoard({
   };
 
   // ---- Ações rápidas do card (botão direito / ⋮) ----
-  const duplicateProjectCard = async (it: DashboardCard) => {
+  const duplicateProjectCard = (it: DashboardCard) => {
     const now = new Date().toISOString();
-    const { error } = await (supabase as any)
-      .from("dashboard_project_card_duplicates")
-      .insert({
-        runrunit_project_id: it.runrunit_project_id,
-        assignee_name: assignee,
-        lane_id: it.lane_id,
-        position: it.position + 1,
-        status: it.status,
-        internal_note: it.internal_note,
-        review_status: "não enviado",
-        review_requested_by: null,
-        review_requested_to: null,
-        correction_note: null,
-        manually_positioned: it.card?.manually_positioned === true,
-        manually_positioned_at: it.card?.manually_positioned === true ? now : null,
-        total_tasks: it.card?.total_tasks ?? null,
-        total_estimated_hours: it.card?.auto_estimated_hours ?? it.card?.total_estimated_hours ?? null,
-        calculation_details: it.card?.calculation_details ?? null,
-        manual_estimated_hours: it.card?.manual_estimated_hours ?? null,
-        is_tec: it.card?.is_tec === true,
-        is_geo: it.card?.is_geo === true,
-        is_rev: it.card?.is_rev === true,
-        is_campo: it.card?.is_campo === true,
-        created_by: currentUserName || assignee,
-        created_at: now,
-        updated_by: currentUserName,
-        updated_at: now,
-      });
-    if (error) {
-      toast.error("Não foi possível duplicar o card: " + error.message);
-      return;
-    }
-    await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
-    toast.success("Card duplicado neste quadro.");
+    const tempId = `temp-duplicate-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const automaticHours =
+      it.card?.auto_estimated_hours ?? it.card?.total_estimated_hours ?? null;
+    const manualHours = it.card?.manual_estimated_hours ?? null;
+    const duplicateRow: ProjectCardRow = {
+      id: tempId,
+      runrunit_project_id: it.runrunit_project_id,
+      assignee_name: assignee,
+      lane_id: it.lane_id,
+      status: it.status,
+      position: it.position + 1,
+      internal_note: it.internal_note,
+      review_status: "não enviado",
+      review_requested_by: null,
+      review_requested_to: null,
+      correction_note: null,
+      manually_positioned: it.card?.manually_positioned === true,
+      manually_positioned_at:
+        it.card?.manually_positioned === true ? now : null,
+      total_tasks: it.card?.total_tasks ?? null,
+      total_estimated_hours: manualHours ?? automaticHours,
+      calculation_details: it.card?.calculation_details ?? null,
+      updated_by: currentUserName,
+      updated_at: now,
+      is_tec: it.card?.is_tec === true,
+      is_geo: it.card?.is_geo === true,
+      is_rev: it.card?.is_rev === true,
+      is_campo: it.card?.is_campo === true,
+      is_duplicate: true,
+      auto_estimated_hours: automaticHours,
+      manual_estimated_hours: manualHours,
+      created_by: currentUserName || assignee,
+      created_at: now,
+    };
+    const optimisticCard: DashboardCard = {
+      ...it,
+      key: tempId,
+      card: duplicateRow,
+      position: duplicateRow.position,
+      review_status: "não enviado",
+      review_requested_by: null,
+      review_requested_to: null,
+      correction_note: null,
+      updated_by: currentUserName,
+      updated_at: now,
+    };
+
+    // Mostra a cópia imediatamente; a gravação acontece em segundo plano.
+    setItems((previous) => [...previous, optimisticCard]);
+    qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
+      previous ? [...previous, duplicateRow] : [duplicateRow],
+    );
+
+    const payload = {
+      runrunit_project_id: it.runrunit_project_id,
+      assignee_name: assignee,
+      lane_id: it.lane_id,
+      position: duplicateRow.position,
+      status: it.status,
+      internal_note: it.internal_note,
+      review_status: "não enviado",
+      review_requested_by: null,
+      review_requested_to: null,
+      correction_note: null,
+      manually_positioned: duplicateRow.manually_positioned,
+      manually_positioned_at: duplicateRow.manually_positioned_at,
+      total_tasks: duplicateRow.total_tasks,
+      total_estimated_hours: automaticHours,
+      calculation_details: duplicateRow.calculation_details,
+      manual_estimated_hours: manualHours,
+      is_tec: duplicateRow.is_tec,
+      is_geo: duplicateRow.is_geo,
+      is_rev: duplicateRow.is_rev,
+      is_campo: duplicateRow.is_campo,
+      created_by: duplicateRow.created_by,
+      created_at: now,
+      updated_by: currentUserName,
+      updated_at: now,
+    };
+
+    void (async () => {
+      try {
+        const { data, error } = await (supabase as any)
+          .from("dashboard_project_card_duplicates")
+          .insert(payload)
+          .select("*")
+          .single();
+        if (error) throw error;
+
+        const savedRow = {
+          ...duplicateRow,
+          ...(data as Partial<ProjectCardRow>),
+          id: data.id,
+          is_duplicate: true,
+          auto_estimated_hours: automaticHours,
+          manual_estimated_hours: manualHours,
+          total_estimated_hours: manualHours ?? automaticHours,
+        } as ProjectCardRow;
+
+        setItems((previous) =>
+          previous.map((item) =>
+            item.key === tempId
+              ? { ...optimisticCard, key: savedRow.id, card: savedRow }
+              : item,
+          ),
+        );
+        qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
+          previous
+            ? previous.map((row) => (row.id === tempId ? savedRow : row))
+            : [savedRow],
+        );
+        toast.success("Card duplicado neste quadro.");
+        void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
+      } catch (error) {
+        setItems((previous) => previous.filter((item) => item.key !== tempId));
+        qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
+          previous?.filter((row) => row.id !== tempId),
+        );
+        toast.error(
+          "Não foi possível duplicar o card: " +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
+    })();
   };
 
   const handleDeleteDuplicateCard = async (it: DashboardCard) => {
