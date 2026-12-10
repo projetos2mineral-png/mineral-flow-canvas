@@ -21,6 +21,7 @@ export type Database = {
           is_hidden: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           antecedence_days?: number
           assignee_name: string
@@ -45,6 +46,7 @@ export type Database = {
           title: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           assignee_name: string
           created_at?: string | null
@@ -68,8 +70,8 @@ export type Database = {
       dashboard_manual_demand_assignees: {
         Row: {
           assignee_name: string | null
-          checklist_items: Json
-          checklist_selections: Json
+          checklist_items: NonNullable<Json>
+          checklist_selections: NonNullable<Json>
           created_at: string
           demand_id: number
           estimated_hours: number
@@ -84,10 +86,11 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           assignee_name?: string | null
-          checklist_items?: Json
-          checklist_selections?: Json
+          checklist_items?: NonNullable<Json>
+          checklist_selections?: NonNullable<Json>
           created_at?: string
           demand_id: number
           estimated_hours: number
@@ -104,8 +107,8 @@ export type Database = {
         }
         Update: {
           assignee_name?: string | null
-          checklist_items?: Json
-          checklist_selections?: Json
+          checklist_items?: NonNullable<Json>
+          checklist_selections?: NonNullable<Json>
           created_at?: string
           demand_id?: number
           estimated_hours?: number
@@ -146,7 +149,7 @@ export type Database = {
       }
       dashboard_manual_demands: {
         Row: {
-          checklist_items: Json
+          checklist_items: NonNullable<Json>
           client_id: number | null
           client_name: string | null
           created_at: string
@@ -159,8 +162,9 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          checklist_items?: Json
+          checklist_items?: NonNullable<Json>
           client_id?: number | null
           client_name?: string | null
           created_at?: string
@@ -174,7 +178,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          checklist_items?: Json
+          checklist_items?: NonNullable<Json>
           client_id?: number | null
           client_name?: string | null
           created_at?: string
@@ -189,6 +193,139 @@ export type Database = {
         }
         Relationships: []
       }
+      dashboard_project_card_duplicates: {
+        Row: {
+          assignee_name: string
+          calculation_details: Json | null
+          correction_note: string | null
+          created_at: string | null
+          created_by: string | null
+          current_owner: string | null
+          id: string
+          internal_note: string | null
+          internal_note_updated_at: string | null
+          internal_note_updated_by: string | null
+          is_campo: boolean
+          is_geo: boolean
+          is_rev: boolean
+          is_tec: boolean
+          lane_id: string | null
+          manual_estimated_hours: number | null
+          manually_positioned: boolean | null
+          manually_positioned_at: string | null
+          position: number | null
+          review_note: string | null
+          review_requested_by: string | null
+          review_requested_to: string | null
+          review_status: string | null
+          runrunit_project_id: number
+          status: string | null
+          total_estimated_hours: number | null
+          total_tasks: number | null
+          updated_at: string | null
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          assignee_name: string
+          calculation_details?: Json | null
+          correction_note?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          current_owner?: string | null
+          id?: string
+          internal_note?: string | null
+          internal_note_updated_at?: string | null
+          internal_note_updated_by?: string | null
+          is_campo?: boolean
+          is_geo?: boolean
+          is_rev?: boolean
+          is_tec?: boolean
+          lane_id?: string | null
+          manual_estimated_hours?: number | null
+          manually_positioned?: boolean | null
+          manually_positioned_at?: string | null
+          position?: number | null
+          review_note?: string | null
+          review_requested_by?: string | null
+          review_requested_to?: string | null
+          review_status?: string | null
+          runrunit_project_id: number
+          status?: string | null
+          total_estimated_hours?: number | null
+          total_tasks?: number | null
+          updated_at?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          assignee_name?: string
+          calculation_details?: Json | null
+          correction_note?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          current_owner?: string | null
+          id?: string
+          internal_note?: string | null
+          internal_note_updated_at?: string | null
+          internal_note_updated_by?: string | null
+          is_campo?: boolean
+          is_geo?: boolean
+          is_rev?: boolean
+          is_tec?: boolean
+          lane_id?: string | null
+          manual_estimated_hours?: number | null
+          manually_positioned?: boolean | null
+          manually_positioned_at?: string | null
+          position?: number | null
+          review_note?: string | null
+          review_requested_by?: string | null
+          review_requested_to?: string | null
+          review_status?: string | null
+          runrunit_project_id?: number
+          status?: string | null
+          total_estimated_hours?: number | null
+          total_tasks?: number | null
+          updated_at?: string | null
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dashboard_project_card_duplicates_lane_id_fkey"
+            columns: ["lane_id"]
+            isOneToOne: false
+            referencedRelation: "dashboard_lanes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dashboard_project_card_duplicates_runrunit_project_id_fkey"
+            columns: ["runrunit_project_id"]
+            isOneToOne: false
+            referencedRelation: "runrunit_projects"
+            referencedColumns: ["runrunit_project_id"]
+          },
+          {
+            foreignKeyName: "dashboard_project_card_duplicates_runrunit_project_id_fkey"
+            columns: ["runrunit_project_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_projects"
+            referencedColumns: ["runrunit_project_id"]
+          },
+          {
+            foreignKeyName: "dashboard_project_card_duplicates_runrunit_project_id_fkey"
+            columns: ["runrunit_project_id"]
+            isOneToOne: false
+            referencedRelation: "v_planning_projects"
+            referencedColumns: ["runrunit_project_id"]
+          },
+          {
+            foreignKeyName: "dashboard_project_card_duplicates_runrunit_project_id_fkey"
+            columns: ["runrunit_project_id"]
+            isOneToOne: false
+            referencedRelation: "v_project_people"
+            referencedColumns: ["runrunit_project_id"]
+          },
+        ]
+      }
       dashboard_project_cards: {
         Row: {
           assignee_name: string
@@ -197,6 +334,8 @@ export type Database = {
           current_owner: string | null
           id: string
           internal_note: string | null
+          internal_note_updated_at: string | null
+          internal_note_updated_by: string | null
           is_campo: boolean
           is_geo: boolean
           is_rev: boolean
@@ -215,6 +354,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           assignee_name: string
           correction_note?: string | null
@@ -222,6 +362,8 @@ export type Database = {
           current_owner?: string | null
           id?: string
           internal_note?: string | null
+          internal_note_updated_at?: string | null
+          internal_note_updated_by?: string | null
           is_campo?: boolean
           is_geo?: boolean
           is_rev?: boolean
@@ -247,6 +389,8 @@ export type Database = {
           current_owner?: string | null
           id?: string
           internal_note?: string | null
+          internal_note_updated_at?: string | null
+          internal_note_updated_by?: string | null
           is_campo?: boolean
           is_geo?: boolean
           is_rev?: boolean
@@ -313,6 +457,7 @@ export type Database = {
           total_tasks: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           assignee_name: string
           calculation_details?: Json | null
@@ -344,6 +489,7 @@ export type Database = {
           runrunit_project_id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           detail?: string | null
@@ -411,6 +557,7 @@ export type Database = {
           source_card_id: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           correction_note?: string | null
           created_at?: string | null
@@ -511,6 +658,7 @@ export type Database = {
           locked_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           current_run_id?: string | null
           fencing_token?: number
@@ -557,6 +705,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           claim_id?: string | null
@@ -617,6 +766,7 @@ export type Database = {
           total_projects: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -674,6 +824,7 @@ export type Database = {
           sync_source: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: never
           last_result?: Json | null
@@ -701,6 +852,7 @@ export type Database = {
           updated_at: string | null
           user_name: string
         }
+        ComputedFields: never
         Insert: {
           capacity_hours: number
           created_at?: string | null
@@ -734,6 +886,7 @@ export type Database = {
           user_name: string
           work_date: string
         }
+        ComputedFields: never
         Insert: {
           automatic_seconds?: number
           created_at?: string
@@ -782,6 +935,7 @@ export type Database = {
           updated_at: string
           user_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -814,6 +968,7 @@ export type Database = {
           role: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           access_level?: string | null
           auth_user_id?: string | null
@@ -849,6 +1004,7 @@ export type Database = {
           updated_at: string | null
           week_number: number | null
         }
+        ComputedFields: never
         Insert: {
           assignee_name: string
           created_at?: string | null
@@ -886,6 +1042,7 @@ export type Database = {
           user_name: string
           work_date: string
         }
+        ComputedFields: never
         Insert: {
           detected_at?: string
           id?: string
@@ -943,6 +1100,7 @@ export type Database = {
           status: string
           trigger_source: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -996,6 +1154,7 @@ export type Database = {
           tipo: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           categoria?: string | null
@@ -1035,6 +1194,7 @@ export type Database = {
           ordem: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           created_at?: string
@@ -1062,6 +1222,7 @@ export type Database = {
           nivel: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           atividade_id: number
           colaborador_id: number
@@ -1110,6 +1271,7 @@ export type Database = {
           responsavel_nome: string
           tipo_tarefa: string
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string | null
           created_at?: string | null
@@ -1152,6 +1314,7 @@ export type Database = {
           team_id: number | null
           team_name: string | null
         }
+        ComputedFields: never
         Insert: {
           assignee_id?: string | null
           assignee_name?: string | null
@@ -1199,6 +1362,7 @@ export type Database = {
           status: string | null
           updated_at_runrunit: string | null
         }
+        ComputedFields: never
         Insert: {
           client_name?: string | null
           closed_detected_at?: string | null
@@ -1262,6 +1426,7 @@ export type Database = {
           team_name: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           board_stage_name?: string | null
           close_date?: string | null
@@ -1304,6 +1469,7 @@ export type Database = {
           last_run_at: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_size?: number
           job_name: string
@@ -1327,6 +1493,7 @@ export type Database = {
           id: string
           payload: Json | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           event_type?: string | null
@@ -1367,6 +1534,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "dashboard_project_cards_lane_id_fkey"
@@ -1422,6 +1590,7 @@ export type Database = {
           status: string | null
           team_name: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "dashboard_project_cards_lane_id_fkey"
@@ -1448,6 +1617,7 @@ export type Database = {
           project_name: string | null
           runrunit_project_id: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_project_people: {
@@ -1464,11 +1634,15 @@ export type Database = {
           team_id: number | null
           team_name: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
-      current_access_level: { Args: never; Returns: string }
+      current_access_level: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       dashboard_apply_worked_hours: {
         Args: { p_import_id: string; p_rows: Json }
         Returns: Json
@@ -1507,7 +1681,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      sync_current_run: { Args: never; Returns: Json }
+      sync_current_run: { Args: Record<PropertyKey, never>; Returns: Json }
       sync_fail_run: {
         Args: { p_error: string; p_run_id: string; p_token: number }
         Returns: undefined
@@ -1520,7 +1694,7 @@ export type Database = {
         Args: { p_run_id: string; p_token: number }
         Returns: undefined
       }
-      sync_max_attempts: { Args: never; Returns: number }
+      sync_max_attempts: { Args: Record<PropertyKey, never>; Returns: number }
       sync_month_title: { Args: { d: string }; Returns: string }
       sync_persist_project: {
         Args: {
@@ -1544,9 +1718,9 @@ export type Database = {
         }
         Returns: Json
       }
-      sync_recover_stale: { Args: never; Returns: Json }
+      sync_recover_stale: { Args: Record<PropertyKey, never>; Returns: Json }
       sync_refresh_counts: { Args: { p_run_id: string }; Returns: undefined }
-      sync_stale_after: { Args: never; Returns: string }
+      sync_stale_after: { Args: Record<PropertyKey, never>; Returns: string }
     }
     Enums: {
       [_ in never]: never

@@ -114,6 +114,7 @@ import { Eye, Download } from "lucide-react";
 import { exportLaneCardsToExcel } from "@/lib/export-projects";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
@@ -3175,6 +3176,10 @@ function AssigneeBoard({
       status: it.status,
       position: it.position + 1,
       internal_note: it.internal_note,
+      internal_note_updated_by:
+        it.card?.internal_note_updated_by ?? it.updated_by ?? null,
+      internal_note_updated_at:
+        it.card?.internal_note_updated_at ?? it.updated_at ?? null,
       review_status: "não enviado",
       review_requested_by: null,
       review_requested_to: null,
@@ -3223,6 +3228,8 @@ function AssigneeBoard({
       position: duplicateRow.position,
       status: it.status,
       internal_note: it.internal_note,
+      internal_note_updated_by: duplicateRow.internal_note_updated_by,
+      internal_note_updated_at: duplicateRow.internal_note_updated_at,
       review_status: "não enviado",
       review_requested_by: null,
       review_requested_to: null,
@@ -3560,13 +3567,18 @@ function AssigneeBoard({
       )
     )
       return;
+
+    const savedAt = new Date().toISOString();
+    const author = currentUserName || assignee;
     try {
       const { data: updated, error } = await (supabase as any)
         .from(duplicate ? "dashboard_project_card_duplicates" : "dashboard_project_cards")
         .update({
           internal_note: note,
-          updated_by: currentUserName,
-          updated_at: new Date().toISOString(),
+          internal_note_updated_by: author,
+          internal_note_updated_at: savedAt,
+          updated_by: author,
+          updated_at: savedAt,
         })
         .eq(
           duplicate ? "id" : "runrunit_project_id",
@@ -3574,17 +3586,85 @@ function AssigneeBoard({
         )
         .select("id");
       if (error) throw new Error(error.message);
+
+      let savedCard = it.card;
       if ((updated ?? []).length === 0) {
         if (duplicate) throw new Error("A cópia do card não foi encontrada.");
-        await upsertCard({
+        savedCard = await upsertCard({
           runrunit_project_id: it.runrunit_project_id,
           assignee_name: assignee,
           internal_note: note,
-          updated_by: currentUserName,
+          internal_note_updated_by: author,
+          internal_note_updated_at: savedAt,
+          updated_by: author,
+          updated_at: savedAt,
         });
       }
-      toast.success("Observação salva em todos os quadros");
-      await qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
+
+      const noteCard = {
+        ...(savedCard ?? {}),
+        internal_note: note,
+        internal_note_updated_by: author,
+        internal_note_updated_at: savedAt,
+        updated_by: author,
+        updated_at: savedAt,
+      } as ProjectCardRow;
+      const updatedItem: DashboardCard = {
+        ...it,
+        internal_note: note,
+        updated_by: author,
+        updated_at: savedAt,
+        card: noteCard,
+      };
+
+      setItems((previous) =>
+        previous.map((item) => {
+          const sameOriginalProject =
+            !duplicate &&
+            item.card?.is_duplicate !== true &&
+            item.runrunit_project_id === it.runrunit_project_id;
+          if (item.key === it.key) return updatedItem;
+          if (!sameOriginalProject) return item;
+          return {
+            ...item,
+            internal_note: note,
+            updated_by: author,
+            updated_at: savedAt,
+            card: {
+              ...(item.card ?? noteCard),
+              internal_note: note,
+              internal_note_updated_by: author,
+              internal_note_updated_at: savedAt,
+              updated_by: author,
+              updated_at: savedAt,
+            },
+          };
+        }),
+      );
+      setOpenCard((previous) =>
+        previous?.key === it.key ? updatedItem : previous,
+      );
+      qc.setQueryData<ProjectCardRow[]>(["dashboard", "cards"], (previous) =>
+        previous?.map((row) => {
+          const isTarget = duplicate
+            ? row.id === it.card?.id
+            : !row.is_duplicate &&
+              row.runrunit_project_id === it.runrunit_project_id;
+          return isTarget
+            ? {
+                ...row,
+                internal_note: note,
+                internal_note_updated_by: author,
+                internal_note_updated_at: savedAt,
+                updated_by: author,
+                updated_at: savedAt,
+              }
+            : row;
+        }),
+      );
+
+      toast.success(duplicate ? "Observação salva na cópia." : "Observação salva em todos os quadros.");
+      void qc.invalidateQueries({ queryKey: ["dashboard", "cards"] });
     } catch (e) {
       toast.error("Falha ao salvar observação: " + (e as Error).message);
     }
@@ -5053,6 +5133,28 @@ const RUNRUNIT_TASK_TONE_CLASS: Record<RunrunitTaskStatusTone, string> = {
   neutral: "bg-muted text-muted-foreground",
 };
 
+function formatNoteRelativeTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "DATA INDISPONÍVEL";
+
+  const delta = date.getTime() - Date.now();
+  if (Math.abs(delta) < 60_000) return "AGORA";
+
+  const units: [number, Intl.RelativeTimeFormatUnit][] = [
+    [365 * 24 * 60 * 60 * 1000, "year"],
+    [30 * 24 * 60 * 60 * 1000, "month"],
+    [24 * 60 * 60 * 1000, "day"],
+    [60 * 60 * 1000, "hour"],
+    [60 * 1000, "minute"],
+  ];
+  const unit = units.find(([duration]) => Math.abs(delta) >= duration);
+  if (!unit) return "AGORA";
+
+  return new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" })
+    .format(Math.round(delta / unit[0]), unit[1])
+    .toLocaleUpperCase("pt-BR");
+}
+
 function CardDetailsDialog({
   card,
   onClose,
@@ -5149,6 +5251,12 @@ function CardDetailsDialog({
   if (!card) return null;
   const p = card.project;
   const isAwaitingReview = card.review_status === "aguardando revisão";
+  const noteAuthor =
+    card.card?.internal_note_updated_by ?? card.updated_by ?? null;
+  const noteTimestamp =
+    card.card?.internal_note_updated_at ?? card.updated_at ?? null;
+  const noteInitials =
+    noteAuthor?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("") || "?";
 
   const formattedDelivery = p.desired_delivery_date
     ? new Date(
@@ -5379,6 +5487,30 @@ function CardDetailsDialog({
                 <MessageSquare className="h-4 w-4 text-muted-foreground" />
                 <h4 className="text-sm font-semibold">Observações internas</h4>
               </div>
+              {card.internal_note?.trim() ? (
+                <div className="flex items-center gap-2">
+                  <Avatar className="h-8 w-8 shrink-0">
+                    <AvatarFallback className="bg-muted text-[10px] font-semibold text-muted-foreground">
+                      {noteInitials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[11px] font-semibold uppercase text-foreground">
+                      {noteAuthor || "Autor não identificado"}
+                    </span>
+                    <span
+                      className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground"
+                      title={
+                        noteTimestamp
+                          ? new Date(noteTimestamp).toLocaleString("pt-BR")
+                          : "Data não disponível"
+                      }
+                    >
+                      {noteTimestamp ? formatNoteRelativeTime(noteTimestamp) : "—"}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
               <Textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}

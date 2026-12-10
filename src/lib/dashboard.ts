@@ -131,6 +131,8 @@ export type ProjectCardRow = {
   status: string | null;
   position: number;
   internal_note: string | null;
+  internal_note_updated_by?: string | null;
+  internal_note_updated_at?: string | null;
   review_status: string | null;
   review_requested_by: string | null;
   review_requested_to: string | null;
@@ -654,11 +656,14 @@ export async function fetchCards(
       is_rev: boolean;
       is_campo: boolean;
       manual_estimated_hours: number | null;
+      internal_note_updated_by: string | null;
+      internal_note_updated_at: string | null;
     }
   >();
   let withManual = true;
   let withRev = true;
   let withCampo = true;
+  let withNoteMetadata = true;
   for (let from = 0; from < all.length; from += ID_CHUNK) {
     const ids = all.slice(from, from + ID_CHUNK).map((card) => card.id);
     const cols = () =>
@@ -667,6 +672,7 @@ export async function fetchCards(
         withRev ? "is_rev" : null,
         withCampo ? "is_campo" : null,
         withManual ? "manual_estimated_hours" : null,
+        withNoteMetadata ? "internal_note_updated_by,internal_note_updated_at" : null,
       ]
         .filter(Boolean)
         .join(",");
@@ -698,6 +704,18 @@ export async function fetchCards(
         .select(cols())
         .in("id", ids));
     }
+    if (
+      error &&
+      withNoteMetadata &&
+      (isMissingColumn(error, "internal_note_updated_by") ||
+        isMissingColumn(error, "internal_note_updated_at"))
+    ) {
+      withNoteMetadata = false;
+      ({ data, error } = await (supabase as any)
+        .from("dashboard_project_cards")
+        .select(cols())
+        .in("id", ids));
+    }
     if (error) {
       const value = error as { code?: string; message?: string; details?: string };
       options.onComplementaryError?.(error);
@@ -718,6 +736,8 @@ export async function fetchCards(
         is_campo: row.is_campo === true,
         manual_estimated_hours:
           row.manual_estimated_hours == null ? null : Number(row.manual_estimated_hours),
+        internal_note_updated_by: row.internal_note_updated_by ?? null,
+        internal_note_updated_at: row.internal_note_updated_at ?? null,
       });
   }
   const baseCards = all.map((card) => {
@@ -731,6 +751,8 @@ export async function fetchCards(
       is_campo: flags?.is_campo ?? false,
       auto_estimated_hours: card.total_estimated_hours ?? null,
       manual_estimated_hours: manual,
+      internal_note_updated_by: flags?.internal_note_updated_by ?? null,
+      internal_note_updated_at: flags?.internal_note_updated_at ?? null,
       total_estimated_hours: effectiveEstimatedHours(card.total_estimated_hours, manual),
     };
   });
@@ -931,6 +953,8 @@ export async function upsertCard(input: {
   status?: string | null;
   position?: number;
   internal_note?: string | null;
+  internal_note_updated_by?: string | null;
+  internal_note_updated_at?: string | null;
   review_status?: string | null;
   review_requested_by?: string | null;
   review_requested_to?: string | null;
@@ -960,6 +984,12 @@ export async function upsertCard(input: {
     if (input.status !== undefined) patch.status = input.status;
     if (input.position !== undefined) patch.position = input.position;
     if (input.internal_note !== undefined) patch.internal_note = input.internal_note;
+    if (input.internal_note_updated_by !== undefined) {
+      patch.internal_note_updated_by = input.internal_note_updated_by;
+    }
+    if (input.internal_note_updated_at !== undefined) {
+      patch.internal_note_updated_at = input.internal_note_updated_at;
+    }
     if (input.review_status !== undefined) patch.review_status = input.review_status;
     if (input.review_requested_by !== undefined) patch.review_requested_by = input.review_requested_by;
     if (input.review_requested_to !== undefined) patch.review_requested_to = input.review_requested_to;
@@ -1000,6 +1030,8 @@ export async function upsertCard(input: {
     status: input.status ?? "a iniciar",
     position: input.position ?? 0,
     internal_note: input.internal_note ?? null,
+    internal_note_updated_by: input.internal_note_updated_by ?? null,
+    internal_note_updated_at: input.internal_note_updated_at ?? null,
     review_status: input.review_status ?? "não enviado",
     review_requested_by: input.review_requested_by ?? null,
     review_requested_to: input.review_requested_to ?? null,
