@@ -2160,6 +2160,7 @@ function DashboardPage() {
                 diagnosticCardsComplementaryError={cardsComplementaryError}
                 diagnosticLaneQuery={{ data: lanesQ.data ?? null, error: lanesQ.error ?? null }}
                 currentUserName={currentUserName}
+                commentOwnerUserId={commentOwnerUserId}
                 qc={qc}
                 readOnly={readOnly}
                 isAdmin={isAdmin}
@@ -2307,6 +2308,7 @@ function AssigneeBoard({
   diagnosticCardsComplementaryError,
   diagnosticLaneQuery,
   currentUserName,
+  commentOwnerUserId = "",
   qc,
   readOnly = false,
   isAdmin = false,
@@ -2329,6 +2331,7 @@ function AssigneeBoard({
   diagnosticCardsComplementaryError: unknown;
   diagnosticLaneQuery: { data: Lane[] | null; error: unknown };
   currentUserName: string;
+  commentOwnerUserId?: string;
   qc: ReturnType<typeof useQueryClient>;
   readOnly?: boolean;
   isAdmin?: boolean;
