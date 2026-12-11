@@ -39,6 +39,7 @@ import {
   Clock,
   UserCircle2,
   MessageSquare,
+  MoreHorizontal,
   Send,
   ShieldCheck,
   AlertTriangle,
@@ -142,6 +143,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
   sumLaneEstimatedHours,
@@ -1804,9 +1811,11 @@ function DashboardPage() {
 
   // Current logged-in user's display name (from dashboard_users)
   const [currentUserName, setCurrentUserName] = useState<string>("");
+  const [currentUserId, setCurrentUserId] = useState<string>("");
   useEffect(() => {
     (async () => {
       const { data } = await supabase.auth.getUser();
+      setCurrentUserId(data.user?.id ?? "");
       const email = data.user?.email;
       if (!email) return;
       const match = (usersQ.data ?? []).find((u) => u.email === email);
@@ -3590,7 +3599,7 @@ function AssigneeBoard({
         author: currentUserName || it.assignee_name || "Usuário",
         body,
       })
-      .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
+      .select("id,card_id,is_duplicate,author_user_id,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
       .single();
 
     if (error) throw error;
@@ -3615,7 +3624,7 @@ function AssigneeBoard({
       .eq("card_id", it.card.id)
       .eq("is_duplicate", it.card.is_duplicate === true)
       .is("deleted_at", null)
-      .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
+      .select("id,card_id,is_duplicate,author_user_id,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
       .single();
 
     if (error) throw error;
@@ -3638,7 +3647,7 @@ function AssigneeBoard({
       .eq("card_id", it.card.id)
       .eq("is_duplicate", it.card.is_duplicate === true)
       .is("deleted_at", null)
-      .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
+      .select("id,card_id,is_duplicate,author_user_id,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
       .single();
 
     if (error) throw error;
@@ -4016,6 +4025,7 @@ function AssigneeBoard({
         onEditComment={handleEditComment}
         onDeleteComment={handleDeleteComment}
         currentUserName={currentUserName}
+        currentUserId={currentUserId}
         onSaveClassifications={handleSaveClassifications}
         onSaveManualEstimate={handleSaveManualEstimate}
         onDeleteDuplicate={handleDeleteDuplicateCard}
@@ -5137,6 +5147,7 @@ type DashboardCardComment = {
   id: string;
   card_id: string;
   is_duplicate: boolean;
+  author_user_id: string | null;
   body: string;
   author: string;
   created_at: string;
@@ -5153,6 +5164,7 @@ function CardDetailsDialog({
   onEditComment,
   onDeleteComment,
   currentUserName,
+  currentUserId,
   onSaveClassifications,
   onSaveManualEstimate,
   onDeleteDuplicate,
@@ -5173,6 +5185,7 @@ function CardDetailsDialog({
     commentId: string,
   ) => Promise<DashboardCardComment>;
   currentUserName: string;
+  currentUserId: string;
   onSaveClassifications: (
     c: DashboardCard,
     classifications: { is_tec: boolean; is_geo: boolean; is_rev: boolean; is_campo: boolean },
@@ -5236,7 +5249,7 @@ function CardDetailsDialog({
       if (!card?.card?.id) return [];
       const { data, error } = await (supabase as any)
         .from("dashboard_card_comments")
-        .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
+        .select("id,card_id,is_duplicate,author_user_id,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
         .eq("card_id", card.card.id)
         .eq("is_duplicate", card.card.is_duplicate === true)
         .order("created_at", { ascending: true });
@@ -5603,34 +5616,41 @@ function CardDetailsDialog({
                               {new Date(comment.created_at).toLocaleString("pt-BR")}
                             </time>
                             {!readOnly && !comment.deleted_at && !isEditing && (
-                              <>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6"
-                                  aria-label="Editar comentário"
-                                  title="Editar comentário"
-                                  onClick={() => {
-                                    setEditingCommentId(comment.id);
-                                    setEditingCommentBody(comment.body);
-                                  }}
-                                >
-                                  <Pencil className="h-3 w-3" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6 text-destructive hover:text-destructive"
-                                  aria-label="Excluir comentário"
-                                  title="Excluir comentário"
-                                  onClick={() => void deleteComment(comment)}
-                                  disabled={savingCommentAction}
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              </>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6"
+                                    aria-label="Ações do comentário"
+                                    title="Ações do comentário"
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {comment.author_user_id === currentUserId && (
+                                    <DropdownMenuItem
+                                      onSelect={() => {
+                                        setEditingCommentId(comment.id);
+                                        setEditingCommentBody(comment.body);
+                                      }}
+                                    >
+                                      <Pencil className="mr-2 h-3.5 w-3.5" />
+                                      Editar
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive"
+                                    onSelect={() => void deleteComment(comment)}
+                                    disabled={savingCommentAction}
+                                  >
+                                    <Trash2 className="mr-2 h-3.5 w-3.5" />
+                                    Excluir
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             )}
                           </div>
                         </div>
@@ -5644,8 +5664,7 @@ function CardDetailsDialog({
                           <>
                             {comment.edited_at && (
                               <p className="mb-1 text-[10px] text-muted-foreground">
-                                Editado em {new Date(comment.edited_at).toLocaleString("pt-BR")} por{" "}
-                                <span className="font-medium">{comment.edited_by || "Usuário"}</span>
+                                Editado em {new Date(comment.edited_at).toLocaleString("pt-BR")}
                               </p>
                             )}
                             {isEditing ? (

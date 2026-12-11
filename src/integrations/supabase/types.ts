@@ -39,6 +39,7 @@ export type Database = {
       dashboard_card_comments: {
         Row: {
           author: string
+          author_user_id: string | null
           body: string
           card_id: string
           created_at: string
@@ -53,6 +54,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           author: string
+          author_user_id?: string | null
           body: string
           card_id: string
           created_at?: string
@@ -66,6 +68,7 @@ export type Database = {
         }
         Update: {
           author?: string
+          author_user_id?: string | null
           body?: string
           card_id?: string
           created_at?: string
