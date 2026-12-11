@@ -106,7 +106,6 @@ import {
   ensureDefaultMonthlyLanes,
   dedupeMonthlyLanes,
   isMonthlyLaneTitle,
-  estimateSourceLabel,
   monthlyTitleToDateISO,
   monthlyLaneTitle,
 } from "@/lib/dashboard";
@@ -5419,21 +5418,21 @@ function CardDetailsDialog({
         <div className="max-h-[70vh] overflow-y-auto">
           <div className="px-6 py-4 space-y-4">
             {/* Resumo compacto */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border border-border/60 bg-muted/20 p-3">
-              <div className="min-w-0">
-                <div className="text-[11px] text-muted-foreground">Entrega desejada</div>
-                <div className="text-sm font-semibold font-mono tabular-nums">{formattedDelivery ?? "—"}</div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[11px] text-muted-foreground">Time</div>
-                <div className="text-sm truncate">{p.team_name ?? "—"}</div>
-              </div>
-              {card.card?.calculation_details ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0">
-                  <div className="text-[11px] text-muted-foreground">Origem da estimativa</div>
-                  <div className="text-xs truncate">{estimateSourceLabel(card.card.calculation_details as any) || "—"}</div>
+                  <div className="text-[11px] leading-tight text-muted-foreground">Entrega desejada</div>
+                  <div className="text-sm font-medium font-mono tabular-nums leading-snug">{formattedDelivery ?? "—"}</div>
                 </div>
-              ) : null}
+              </div>
+              <div className="flex items-center gap-2.5 min-w-0 sm:border-l sm:border-border/60 sm:pl-3">
+                <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0">
+                  <div className="text-[11px] leading-tight text-muted-foreground">Time</div>
+                  <div className="text-sm font-medium truncate leading-snug">{p.team_name ?? "—"}</div>
+                </div>
+              </div>
             </div>
 
             {card.correction_note && (
@@ -5447,71 +5446,74 @@ function CardDetailsDialog({
               </div>
             )}
 
-            <div className="space-y-3">
-              <div>
-                <h4 className="text-sm font-semibold">Classificações</h4>
-              </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={isTec}
-                    disabled={readOnly || savingClassifications}
-                    onCheckedChange={(checked) => setIsTec(checked === true)}
-                  />
-                  Técnico (TEC)
-                </label>
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={isGeo}
-                    disabled={readOnly || savingClassifications}
-                    onCheckedChange={(checked) => setIsGeo(checked === true)}
-                  />
-                  Geoprocessamento (GEO)
-                </label>
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={isRev}
-                    disabled={readOnly || savingClassifications}
-                    onCheckedChange={(checked) => setIsRev(checked === true)}
-                  />
-                  Revisão (REV)
-                </label>
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={isCampo}
-                    disabled={readOnly || savingClassifications}
-                    onCheckedChange={(checked) => setIsCampo(checked === true)}
-                  />
-                  Campo (CAM)
-                </label>
-              </div>
-              {!readOnly && (
-                <div className="flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={savingClassifications}
-                    onClick={async () => {
-                      setSavingClassifications(true);
-                      try {
-                        await onSaveClassifications(card, {
-                          is_tec: isTec,
-                          is_geo: isGeo,
-                          is_rev: isRev,
-                          is_campo: isCampo,
-                        });
-                      } catch {
-                        // O manipulador exibe o erro e mantém os valores para nova tentativa.
-                      } finally {
-                        setSavingClassifications(false);
-                      }
-                    }}
-                  >
-                    {savingClassifications ? "Salvando…" : "Salvar classificações"}
-                  </Button>
+            {(() => {
+              const classificationsDirty =
+                isTec !== (card.card?.is_tec ?? false) ||
+                isGeo !== (card.card?.is_geo ?? false) ||
+                isRev !== (card.card?.is_rev ?? false) ||
+                isCampo !== (card.card?.is_campo ?? false);
+              const classificationItems = [
+                { key: "tec", code: "TEC", label: "Técnico", active: isTec, toggle: () => setIsTec((v) => !v) },
+                { key: "geo", code: "GEO", label: "Geo", active: isGeo, toggle: () => setIsGeo((v) => !v) },
+                { key: "rev", code: "REV", label: "Revisão", active: isRev, toggle: () => setIsRev((v) => !v) },
+                { key: "campo", code: "CAM", label: "Campo", active: isCampo, toggle: () => setIsCampo((v) => !v) },
+              ];
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Classificações
+                    </h4>
+                    {!readOnly && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs"
+                        disabled={savingClassifications || !classificationsDirty}
+                        onClick={async () => {
+                          setSavingClassifications(true);
+                          try {
+                            await onSaveClassifications(card, {
+                              is_tec: isTec,
+                              is_geo: isGeo,
+                              is_rev: isRev,
+                              is_campo: isCampo,
+                            });
+                          } catch {
+                            // O manipulador exibe o erro e mantém os valores para nova tentativa.
+                          } finally {
+                            setSavingClassifications(false);
+                          }
+                        }}
+                      >
+                        {savingClassifications ? "Salvando…" : "Salvar"}
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {classificationItems.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        aria-pressed={item.active}
+                        disabled={readOnly || savingClassifications}
+                        onClick={item.toggle}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
+                          item.active
+                            ? "border-primary/50 bg-primary/10 text-primary"
+                            : "border-border/70 bg-background text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                        )}
+                      >
+                        {item.active && <Check className="h-3 w-3 shrink-0" />}
+                        <span>{item.label}</span>
+                        <span className="font-mono text-[10px] opacity-70">{item.code}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Estimativa de horas — automática com ajuste manual opcional */}
             {(() => {
@@ -5533,56 +5535,68 @@ function CardDetailsDialog({
                 }
               };
               return (
-                <div className="space-y-3">
-                  <div>
-                    <h4 className="text-sm font-semibold">Estimativa de horas</h4>
+                <div className="space-y-2 border-t border-border/60 pt-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Estimativa de horas
+                    </h4>
+                    {manual != null && (
+                      <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+                        Manual ativo: {fmt(manual)}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-[11px] text-muted-foreground">Automática</span>
-                      <span className={cn("text-sm font-mono tabular-nums", manual != null && "line-through text-muted-foreground")}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 text-xs">
+                      <span className="text-muted-foreground">Automática</span>
+                      <span
+                        className={cn(
+                          "font-mono font-medium tabular-nums text-foreground",
+                          manual != null && "line-through text-muted-foreground",
+                        )}
+                      >
                         {fmt(auto)}
                       </span>
                     </div>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[11px] text-muted-foreground">Ajuste manual (hh:mm)</span>
-                      <Input
-                        value={manualHours}
-                        onChange={(e) => setManualHours(e.target.value)}
-                        placeholder="Ex.: 1:30 ou 1,5"
-                        disabled={readOnly || savingEstimate}
-                        aria-invalid={invalid}
-                        className="h-8 w-32"
-                      />
-                    </label>
-                    {manual != null && (
-                      <span className="rounded-sm bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                        Usando ajuste manual: {fmt(manual)}
-                      </span>
+                    <Input
+                      value={manualHours}
+                      onChange={(e) => setManualHours(e.target.value)}
+                      placeholder="Ajuste (ex.: 1:30)"
+                      aria-label="Ajuste manual (hh:mm)"
+                      disabled={readOnly || savingEstimate}
+                      aria-invalid={invalid}
+                      className="h-8 w-36 text-xs font-mono tabular-nums"
+                    />
+                    {!readOnly && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-3 text-xs"
+                          disabled={savingEstimate || invalid || unchanged}
+                          onClick={() => save(parsed ?? null)}
+                        >
+                          {savingEstimate ? "Salvando…" : "Salvar"}
+                        </Button>
+                        {manual != null && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 px-2.5 text-xs text-muted-foreground"
+                            disabled={savingEstimate}
+                            onClick={() => save(null)}
+                          >
+                            Reverter
+                          </Button>
+                        )}
+                      </>
                     )}
                   </div>
                   {invalid ? (
                     <p className="text-xs text-destructive">Informe um tempo válido (ex.: 8, 1:30 ou 1,5).</p>
-                  ) : parsed != null ? (
+                  ) : !unchanged && parsed != null ? (
                     <p className="text-xs text-muted-foreground">Exibição no card: {formatHoursCompact(parsed)}</p>
                   ) : null}
-                  {!readOnly && (
-                    <div className="flex justify-end gap-2">
-                      {manual != null && (
-                        <Button size="sm" variant="ghost" disabled={savingEstimate} onClick={() => save(null)}>
-                          Voltar para automática
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={savingEstimate || invalid || unchanged}
-                        onClick={() => save(parsed ?? null)}
-                      >
-                        {savingEstimate ? "Salvando…" : "Salvar estimativa"}
-                      </Button>
-                    </div>
-                  )}
                 </div>
               );
             })()}
