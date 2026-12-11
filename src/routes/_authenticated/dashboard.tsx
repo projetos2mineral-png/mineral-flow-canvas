@@ -5712,10 +5712,7 @@ function CardDetailsDialog({
                     }
                   }}
                 />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-muted-foreground">
-                    {currentUserName || "Usuário"} · data e horário registrados automaticamente
-                  </span>
+                <div className="flex items-center justify-end gap-2">
                   <Button
                     size="sm"
                     onClick={() => void submitComment()}
