@@ -5123,6 +5123,7 @@ function CardDetailsDialog({
   onSendForReview: (c: DashboardCard) => void;
   onStatusChange?: (c: DashboardCard, s: CardStatus) => Promise<void> | void;
 }) {
+  const qc = useQueryClient();
   const [draftComment, setDraftComment] = useState("");
   const [savingComment, setSavingComment] = useState(false);
   const commentsBoxRef = useRef<HTMLDivElement>(null);
