@@ -42,6 +42,10 @@ export type Database = {
           body: string
           card_id: string
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          edited_at: string | null
+          edited_by: string | null
           id: string
           is_duplicate: boolean
           is_initial_note: boolean
@@ -52,6 +56,10 @@ export type Database = {
           body: string
           card_id: string
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           id?: string
           is_duplicate?: boolean
           is_initial_note?: boolean
@@ -61,6 +69,10 @@ export type Database = {
           body?: string
           card_id?: string
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           id?: string
           is_duplicate?: boolean
           is_initial_note?: boolean

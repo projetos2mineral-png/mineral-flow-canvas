@@ -3590,18 +3590,59 @@ function AssigneeBoard({
         author: currentUserName || it.assignee_name || "Usuário",
         body,
       })
-      .select("id,card_id,is_duplicate,body,author,created_at")
+      .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
       .single();
 
     if (error) throw error;
-    return data as {
-      id: string;
-      card_id: string;
-      is_duplicate: boolean;
-      body: string;
-      author: string;
-      created_at: string;
-    };
+    return data as DashboardCardComment;
+  };
+
+  const handleEditComment = async (
+    it: DashboardCard,
+    commentId: string,
+    body: string,
+  ): Promise<DashboardCardComment> => {
+    if (!it.card?.id) throw new Error("O card não foi salvo.");
+
+    const { data, error } = await (supabase as any)
+      .from("dashboard_card_comments")
+      .update({
+        body,
+        edited_at: new Date().toISOString(),
+        edited_by: currentUserName || it.assignee_name || "Usuário",
+      })
+      .eq("id", commentId)
+      .eq("card_id", it.card.id)
+      .eq("is_duplicate", it.card.is_duplicate === true)
+      .is("deleted_at", null)
+      .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
+      .single();
+
+    if (error) throw error;
+    return data as DashboardCardComment;
+  };
+
+  const handleDeleteComment = async (
+    it: DashboardCard,
+    commentId: string,
+  ): Promise<DashboardCardComment> => {
+    if (!it.card?.id) throw new Error("O card não foi salvo.");
+
+    const { data, error } = await (supabase as any)
+      .from("dashboard_card_comments")
+      .update({
+        deleted_at: new Date().toISOString(),
+        deleted_by: currentUserName || it.assignee_name || "Usuário",
+      })
+      .eq("id", commentId)
+      .eq("card_id", it.card.id)
+      .eq("is_duplicate", it.card.is_duplicate === true)
+      .is("deleted_at", null)
+      .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
+      .single();
+
+    if (error) throw error;
+    return data as DashboardCardComment;
   };
 
   const handleSaveClassifications = async (
@@ -3972,6 +4013,8 @@ function AssigneeBoard({
         card={openCard}
         onClose={() => setOpenCard(null)}
         onAddComment={handleAddComment}
+        onEditComment={handleEditComment}
+        onDeleteComment={handleDeleteComment}
         currentUserName={currentUserName}
         onSaveClassifications={handleSaveClassifications}
         onSaveManualEstimate={handleSaveManualEstimate}
@@ -5090,10 +5133,25 @@ function formatNoteRelativeTime(timestamp: string): string {
     .toLocaleUpperCase("pt-BR");
 }
 
+type DashboardCardComment = {
+  id: string;
+  card_id: string;
+  is_duplicate: boolean;
+  body: string;
+  author: string;
+  created_at: string;
+  edited_at: string | null;
+  edited_by: string | null;
+  deleted_at: string | null;
+  deleted_by: string | null;
+};
+
 function CardDetailsDialog({
   card,
   onClose,
   onAddComment,
+  onEditComment,
+  onDeleteComment,
   currentUserName,
   onSaveClassifications,
   onSaveManualEstimate,
@@ -5104,14 +5162,16 @@ function CardDetailsDialog({
 }: {
   card: DashboardCard | null;
   onClose: () => void;
-  onAddComment: (c: DashboardCard, body: string) => Promise<{
-    id: string;
-    card_id: string;
-    is_duplicate: boolean;
-    body: string;
-    author: string;
-    created_at: string;
-  }>;
+  onAddComment: (c: DashboardCard, body: string) => Promise<DashboardCardComment>;
+  onEditComment: (
+    c: DashboardCard,
+    commentId: string,
+    body: string,
+  ) => Promise<DashboardCardComment>;
+  onDeleteComment: (
+    c: DashboardCard,
+    commentId: string,
+  ) => Promise<DashboardCardComment>;
   currentUserName: string;
   onSaveClassifications: (
     c: DashboardCard,
@@ -5126,6 +5186,9 @@ function CardDetailsDialog({
   const qc = useQueryClient();
   const [draftComment, setDraftComment] = useState("");
   const [savingComment, setSavingComment] = useState(false);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState("");
+  const [savingCommentAction, setSavingCommentAction] = useState(false);
   const commentsBoxRef = useRef<HTMLDivElement>(null);
   const [isTec, setIsTec] = useState(false);
   const [isGeo, setIsGeo] = useState(false);
@@ -5173,19 +5236,12 @@ function CardDetailsDialog({
       if (!card?.card?.id) return [];
       const { data, error } = await (supabase as any)
         .from("dashboard_card_comments")
-        .select("id,card_id,is_duplicate,body,author,created_at")
+        .select("id,card_id,is_duplicate,body,author,created_at,edited_at,edited_by,deleted_at,deleted_by")
         .eq("card_id", card.card.id)
         .eq("is_duplicate", card.card.is_duplicate === true)
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as {
-        id: string;
-        card_id: string;
-        is_duplicate: boolean;
-        body: string;
-        author: string;
-        created_at: string;
-      }[];
+      return (data ?? []) as DashboardCardComment[];
     },
     enabled: !!card?.card?.id,
     staleTime: 0,
@@ -5248,6 +5304,48 @@ function CardDetailsDialog({
       toast.error(`Não foi possível enviar o comentário: ${(error as Error).message}`);
     } finally {
       setSavingComment(false);
+    }
+  };
+
+  const saveCommentEdit = async (comment: DashboardCardComment) => {
+    const body = editingCommentBody.trim();
+    if (!body || savingCommentAction) return;
+
+    setSavingCommentAction(true);
+    try {
+      const saved = await onEditComment(card, comment.id, body);
+      const key = ["dashboard-card-comments", saved.card_id, saved.is_duplicate];
+      qc.setQueryData<DashboardCardComment[]>(key, (previous) =>
+        previous?.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      setEditingCommentId(null);
+      setEditingCommentBody("");
+    } catch (error) {
+      toast.error(`Não foi possível editar o comentário: ${(error as Error).message}`);
+    } finally {
+      setSavingCommentAction(false);
+    }
+  };
+
+  const deleteComment = async (comment: DashboardCardComment) => {
+    if (savingCommentAction) return;
+    if (!window.confirm("Excluir este comentário? O registro da exclusão ficará no histórico.")) return;
+
+    setSavingCommentAction(true);
+    try {
+      const saved = await onDeleteComment(card, comment.id);
+      const key = ["dashboard-card-comments", saved.card_id, saved.is_duplicate];
+      qc.setQueryData<DashboardCardComment[]>(key, (previous) =>
+        previous?.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      if (editingCommentId === saved.id) {
+        setEditingCommentId(null);
+        setEditingCommentBody("");
+      }
+    } catch (error) {
+      toast.error(`Não foi possível excluir o comentário: ${(error as Error).message}`);
+    } finally {
+      setSavingCommentAction(false);
     }
   };
 
@@ -5489,24 +5587,110 @@ function CardDetailsDialog({
                 ) : commentsQ.isError ? (
                   <p className="text-xs text-destructive">Não foi possível carregar os comentários.</p>
                 ) : commentsQ.data?.length ? (
-                  commentsQ.data.map((comment) => (
-                    <article key={comment.id} className="border-b border-border/50 pb-3 last:border-0 last:pb-0">
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <span className="text-xs font-semibold text-foreground">
-                          {comment.author || "Usuário"}
-                        </span>
-                        <time
-                          className="text-[10px] text-muted-foreground"
-                          dateTime={comment.created_at}
-                        >
-                          {new Date(comment.created_at).toLocaleString("pt-BR")}
-                        </time>
-                      </div>
-                      <p className="whitespace-pre-wrap break-words text-sm text-foreground/90">
-                        {comment.body}
-                      </p>
-                    </article>
-                  ))
+                  commentsQ.data.map((comment) => {
+                    const isEditing = editingCommentId === comment.id;
+                    return (
+                      <article key={comment.id} className="border-b border-border/50 pb-3 last:border-0 last:pb-0">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <span className="text-xs font-semibold text-foreground">
+                            {comment.author || "Usuário"}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <time
+                              className="text-[10px] text-muted-foreground"
+                              dateTime={comment.created_at}
+                            >
+                              {new Date(comment.created_at).toLocaleString("pt-BR")}
+                            </time>
+                            {!readOnly && !comment.deleted_at && !isEditing && (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6"
+                                  aria-label="Editar comentário"
+                                  title="Editar comentário"
+                                  onClick={() => {
+                                    setEditingCommentId(comment.id);
+                                    setEditingCommentBody(comment.body);
+                                  }}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-destructive hover:text-destructive"
+                                  aria-label="Excluir comentário"
+                                  title="Excluir comentário"
+                                  onClick={() => void deleteComment(comment)}
+                                  disabled={savingCommentAction}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        {comment.deleted_at ? (
+                          <p className="text-xs italic text-muted-foreground">
+                            Comentário excluído em{" "}
+                            {new Date(comment.deleted_at).toLocaleString("pt-BR")} por{" "}
+                            <span className="font-medium">{comment.deleted_by || "Usuário"}</span>
+                          </p>
+                        ) : (
+                          <>
+                            {comment.edited_at && (
+                              <p className="mb-1 text-[10px] text-muted-foreground">
+                                Editado em {new Date(comment.edited_at).toLocaleString("pt-BR")} por{" "}
+                                <span className="font-medium">{comment.edited_by || "Usuário"}</span>
+                              </p>
+                            )}
+                            {isEditing ? (
+                              <div className="space-y-2">
+                                <Textarea
+                                  value={editingCommentBody}
+                                  onChange={(event) => setEditingCommentBody(event.target.value)}
+                                  rows={3}
+                                  className="resize-none text-sm"
+                                  aria-label="Editar texto do comentário"
+                                  disabled={savingCommentAction}
+                                />
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setEditingCommentId(null);
+                                      setEditingCommentBody("");
+                                    }}
+                                    disabled={savingCommentAction}
+                                  >
+                                    Cancelar
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => void saveCommentEdit(comment)}
+                                    disabled={savingCommentAction || !editingCommentBody.trim()}
+                                  >
+                                    {savingCommentAction ? "Salvando…" : "Salvar edição"}
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="whitespace-pre-wrap break-words text-sm text-foreground/90">
+                                {comment.body}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </article>
+                    );
+                  })
                 ) : (
                   <p className="py-4 text-center text-xs text-muted-foreground">
                     Nenhum comentário ainda.
