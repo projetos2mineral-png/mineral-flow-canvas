@@ -5482,7 +5482,7 @@ function CardDetailsDialog({
               </div>
               <div
                 ref={commentsBoxRef}
-                className="max-h-56 min-h-24 space-y-3 overflow-y-auto rounded-lg border border-border/60 bg-muted/10 p-3"
+                className="max-h-48 min-h-24 space-y-3 overflow-y-auto rounded-lg border border-border/60 bg-muted/10 p-2 [scrollbar-width:thin]"
               >
                 {commentsQ.isLoading ? (
                   <p className="text-xs text-muted-foreground">Carregando comentários…</p>
