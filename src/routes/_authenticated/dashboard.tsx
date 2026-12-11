@@ -1759,7 +1759,7 @@ function KanbanAuditPanel({
 
 function DashboardPage() {
   const qc = useQueryClient();
-  const { level } = useCurrentDashboardUser();
+  const { level, me } = useCurrentDashboardUser();
   const readOnly = (level ?? "").toLowerCase() === "comum";
   const isAdmin = (level ?? "").toLowerCase() === "administrador";
   const [cardsComplementaryError, setCardsComplementaryError] = useState<unknown>(null);
@@ -1809,19 +1809,18 @@ function DashboardPage() {
     staleTime: 30_000,
   });
 
-  // Current logged-in user's display name (from dashboard_users)
+  // Identidade autenticada usada na autoria dos comentários.
+  const commentOwnerUserId = me?.auth_user_id ?? "";
   const [currentUserName, setCurrentUserName] = useState<string>("");
-  const [currentUserId, setCurrentUserId] = useState<string>("");
   useEffect(() => {
-    (async () => {
-      const { data } = await supabase.auth.getUser();
-      setCurrentUserId(data.user?.id ?? "");
-      const email = data.user?.email;
-      if (!email) return;
-      const match = (usersQ.data ?? []).find((u) => u.email === email);
-      setCurrentUserName(match?.name ?? email.split("@")[0]);
-    })();
-  }, [usersQ.data]);
+    const email = me?.email;
+    if (!email) {
+      setCurrentUserName("");
+      return;
+    }
+    const match = (usersQ.data ?? []).find((u) => u.email === email);
+    setCurrentUserName(match?.name ?? email.split("@")[0]);
+  }, [usersQ.data, me?.email]);
 
   const projects = projectsQ.data ?? [];
   const lanes = lanesQ.data ?? [];
@@ -4025,7 +4024,7 @@ function AssigneeBoard({
         onEditComment={handleEditComment}
         onDeleteComment={handleDeleteComment}
         currentUserName={currentUserName}
-        currentUserId={currentUserId}
+        commentOwnerUserId={commentOwnerUserId}
         onSaveClassifications={handleSaveClassifications}
         onSaveManualEstimate={handleSaveManualEstimate}
         onDeleteDuplicate={handleDeleteDuplicateCard}
@@ -5164,7 +5163,7 @@ function CardDetailsDialog({
   onEditComment,
   onDeleteComment,
   currentUserName,
-  currentUserId,
+  commentOwnerUserId,
   onSaveClassifications,
   onSaveManualEstimate,
   onDeleteDuplicate,
@@ -5185,7 +5184,7 @@ function CardDetailsDialog({
     commentId: string,
   ) => Promise<DashboardCardComment>;
   currentUserName: string;
-  currentUserId: string;
+  commentOwnerUserId: string;
   onSaveClassifications: (
     c: DashboardCard,
     classifications: { is_tec: boolean; is_geo: boolean; is_rev: boolean; is_campo: boolean },
@@ -5630,7 +5629,8 @@ function CardDetailsDialog({
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  {comment.author_user_id === currentUserId && (
+                                  {Boolean(commentOwnerUserId) &&
+                                    comment.author_user_id === commentOwnerUserId && (
                                     <DropdownMenuItem
                                       onSelect={() => {
                                         setEditingCommentId(comment.id);
@@ -5664,7 +5664,7 @@ function CardDetailsDialog({
                           <>
                             {comment.edited_at && (
                               <p className="mb-1 text-[10px] text-muted-foreground">
-                                Editado em {new Date(comment.edited_at).toLocaleString("pt-BR")}
+                                Editado
                               </p>
                             )}
                             {isEditing ? (
