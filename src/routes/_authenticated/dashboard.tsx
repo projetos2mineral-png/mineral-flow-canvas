@@ -1855,6 +1855,8 @@ function DashboardPage() {
 
   const [activeAssignee, setActiveAssignee] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [isDemandDialogOpen, setIsDemandDialogOpen] = useState(false);
+  const [savingManualDemand, setSavingManualDemand] = useState(false);
 
   // Posição vertical da barra de controles flutuante (reposicionável)
   const [controlsBottom, setControlsBottom] = useState(12);
@@ -2087,6 +2089,34 @@ function DashboardPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [users, assignees]);
 
+  const demandClientOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          projects
+            .map((project) => project.client_name)
+            .filter((client): client is string => Boolean(client)),
+        ),
+      ).sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [projects],
+  );
+
+  const handleCreateManualDemand = async (input: ManualDemandInput) => {
+    setSavingManualDemand(true);
+    try {
+      await createManualDemand(input);
+      await qc.invalidateQueries({ queryKey: ["manual-demands"] });
+      setIsDemandDialogOpen(false);
+      toast.success("Demanda criada.");
+    } catch (error) {
+      toast.error(
+        `Não foi possível salvar: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setSavingManualDemand(false);
+    }
+  };
+
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
       {false && <KanbanAuditPanel
@@ -2275,6 +2305,20 @@ function DashboardPage() {
                 <WeeklyWorkedHoursButton assignee={activeAssignee} />
               </div>
 
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7 shrink-0 rounded-full"
+                  aria-label="Criar demanda avulsa"
+                  title="Criar demanda avulsa"
+                  onClick={() => setIsDemandDialogOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              )}
+
               {/* Modo visual — botão único cíclico, minimalista */}
               <div className="shrink-0">
                 <DensityCycleButton value={density} onChange={setDensity} />
@@ -2288,6 +2332,17 @@ function DashboardPage() {
           </div>
         </Tabs>
       )}
+
+      <DemandDialog
+        open={isDemandDialogOpen}
+        onOpenChange={setIsDemandDialogOpen}
+        demand={null}
+        users={users}
+        clients={demandClientOptions}
+        clientEnabled={isClientNameSupported()}
+        saving={savingManualDemand}
+        onSubmit={handleCreateManualDemand}
+      />
     </div>
   );
 }
