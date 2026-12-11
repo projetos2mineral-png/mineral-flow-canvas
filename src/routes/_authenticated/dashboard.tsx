@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DemandDialog } from "@/components/demands/DemandDialog";
 import {
   kanbanCollisionDetection,
   resolveCardDropTarget,
@@ -177,7 +178,13 @@ import { monthTitleToRange } from "@/lib/worked-hours/period";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { supabase } from "@/integrations/supabase/client";
-import { fetchManualDemands, moveDemandAssigneeCard } from "@/lib/manual-demands";
+import {
+  createManualDemand,
+  fetchManualDemands,
+  isClientNameSupported,
+  moveDemandAssigneeCard,
+  type ManualDemandInput,
+} from "@/lib/manual-demands";
 import { buildDemandBoardCards, type DemandBoardCard } from "@/lib/dashboard-demands";
 import {
   collectRunrunitTaskAssignees,
